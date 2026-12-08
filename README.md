@@ -3,6 +3,8 @@
 Cloud Computing đợt 2, HK1 2026–2027 · Nhóm Advanced  
 GVHD Huỳnh Xuân Phụng · Trạng thái đang thực hiện
 
+[Đề bài và định hướng (La bàn dự án)](DE-BAI-VA-DINH-HUONG.md)
+
 ## Mục tiêu
 
 Triển khai **web đăng ký vé sự kiện** qua Application Load Balancer (ALB), EC2 Auto Scaling Group (ASG) trên hai Availability Zone (AZ) và RDS Multi-AZ. Khách chọn sự kiện, đăng ký vé và nhận mã đăng ký. Dùng Lambda và Systems Manager (SSM) với script tự viết để chạy ít nhất năm thí nghiệm. Quan sát hệ thống bằng CloudWatch và ghi giả thuyết, kết quả, bài học cho từng lần chạy.
