@@ -1,7 +1,8 @@
 # Basic Chaos Engineering trên AWS Learner Lab
 
 Cloud Computing đợt 2, HK1 2026–2027 · Nhóm Advanced  
-GVHD Huỳnh Xuân Phụng · Trạng thái đang thực hiện
+GVHD Huỳnh Xuân Phụng · Trạng thái đang thực hiện  
+Thành viên: Phạm Quốc Huy (`24110226`) · Phan Tiến Đạt (`24110195`)
 
 [Đề bài và định hướng (La bàn dự án)](DE-BAI-VA-DINH-HUONG.md)
 
@@ -25,6 +26,6 @@ Nhật ký công việc theo tuần được cập nhật tại [WORKLOG.md](WOR
 - Chọn `us-east-1` cho toàn bộ đề tài. Các vùng được đề bài cho phép là `us-east-1` và `us-west-2`.
 - Dùng `LabRole` và `LabInstanceProfile` theo quyền có sẵn. Không tạo IAM user/role. Không dùng AWS FIS.
 - EC2 chỉ dùng cỡ nano đến large. Tối đa 9 instance và 32 vCPU chạy đồng thời mỗi vùng. Tổng EBS tối đa 100 GB với gp2/gp3. Cấu hình dự kiến gồm 2 EC2 micro, mỗi máy 8 GB gp3, ASG tối đa 3 EC2 và dùng máy cá nhân làm máy đo.
-- Gắn `Project=basic-chaos-engineering` và `Owner=<MSSV hoặc mã nhóm>` cho tài nguyên hỗ trợ tag, bao gồm tag lan truyền từ ASG tới EC2 và tag cho volume trong Launch Template.
+- Gắn `Project=basic-chaos-engineering` và `Owner=24110226-24110195` cho tài nguyên hỗ trợ tag, bao gồm tag lan truyền từ ASG tới EC2 và tag cho volume trong Launch Template.
 - Dừng hoặc xóa tài nguyên sau mỗi phiên. Nếu cần xóa, lưu cấu hình, log và kết quả trước. Kiểm tra tài nguyên còn tính phí và báo cáo chi phí cuối đợt.
 - Chạy trên AWS Learner Lab với dữ liệu thử. Lưu ảnh Console/CLI thể hiện Account ID, Region và thời gian. Tránh đưa credentials, session token và mật khẩu lên Git hoặc vào video.

@@ -1,8 +1,8 @@
 # Worklog cá nhân theo tuần
 
-Nhóm: …  
-SV A / MSSV: …  
-SV B / MSSV (nếu có): …
+Nhóm (`Owner`): `24110226-24110195`  
+Thành viên 1: Phạm Quốc Huy (`24110226`)  
+Thành viên 2: Phan Tiến Đạt (`24110195`)
 
 | Tuần | Ngày | SV | Vai trò | Công việc đã làm | Giờ thực tế | Commit hoặc minh chứng | AI hỗ trợ |
 | --- | --- | --- | --- | --- | ---: | --- | --- |
@@ -11,7 +11,7 @@ SV B / MSSV (nếu có): …
 | 3 | … | … | … | … | … | … | … |
 | 4 | … | … | … | … | … | … | … |
 
-| Tuần | Tổng giờ SV A | Tổng giờ SV B | Đầu ra đã hoàn thành | Việc chuyển tuần sau |
+| Tuần | Tổng giờ Quốc Huy | Tổng giờ Tiến Đạt | Đầu ra đã hoàn thành | Việc chuyển tuần sau |
 | --- | ---: | ---: | --- | --- |
 | 1 | … | … | … | … |
 | 2 | … | … | … | … |
