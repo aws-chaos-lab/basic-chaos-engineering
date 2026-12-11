@@ -1,6 +1,6 @@
 # Kế hoạch và thiết kế kiến trúc tuần 1
 
-[Hồ sơ triển khai & minh chứng](TRIEN-KHAI.md) · [Sơ đồ kiến trúc (PNG)](KIEN-TRUC.png) · [File gốc draw.io](KIEN-TRUC.drawio) · [Template CloudFormation](network.yaml)
+[Trang chủ tuần 1](../README.md) · [Hồ sơ triển khai & minh chứng](TRIEN-KHAI.md) · [Sơ đồ kiến trúc (PNG)](../kien-truc/KIEN-TRUC.png) · [File gốc draw.io](../kien-truc/KIEN-TRUC.drawio) · [Template CloudFormation](../ha-tang/network.yaml)
 
 ## Phân công công việc tuần 1
 
@@ -11,7 +11,7 @@
 
 ## Kiến trúc tổng thể trên `us-east-1`
 
-![Sơ đồ kiến trúc Basic Chaos Engineering](KIEN-TRUC.png)
+![Sơ đồ kiến trúc Basic Chaos Engineering](../kien-truc/KIEN-TRUC.png)
 
 Hệ thống phục vụ ứng dụng web đăng ký vé sự kiện chạy trên một VPC duy nhất (`10.42.0.0/16`) trải qua hai Availability Zone `us-east-1a` và `us-east-1b`:
 
@@ -41,5 +41,5 @@ Nền tảng mạng tuần 1 được thiết kế để hỗ trợ đủ 5 kị
 ## Tiêu chí hoàn thành tuần 1
 
 - Có sơ đồ kiến trúc nguồn `.drawio` và ảnh `.png` thể hiện đúng vùng `us-east-1`, 2 AZ, 4 subnet, chuỗi 3 security group, Lambda/SSM và CloudWatch.
-- Triển khai thành công template [network.yaml](network.yaml) trên tài khoản AWS Learner Lab thật, kiểm tra đủ quyền `LabRole` và `LabInstanceProfile` cho tuần 2–3.
-- Chụp đủ minh chứng có Account ID, Region, thời gian; xóa sạch stack cuối phiên (`DELETE_COMPLETE`, chi phí `$0 / $50`) và ghi nhận vào [WORKLOG.md](../WORKLOG.md).
+- Triển khai thành công template [network.yaml](../ha-tang/network.yaml) trên tài khoản AWS Learner Lab thật, kiểm tra đủ quyền `LabRole` và `LabInstanceProfile` cho tuần 2–3.
+- Chụp đủ minh chứng có Account ID, Region, thời gian; xóa sạch stack cuối phiên (`DELETE_COMPLETE`, chi phí `$0 / $50`) và ghi nhận vào [WORKLOG.md](../../WORKLOG.md).

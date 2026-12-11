@@ -1,6 +1,6 @@
 # Hồ sơ triển khai và kiểm chứng hạ tầng tuần 1
 
-[Kế hoạch tuần 1](KE-HOACH.md) · [Sơ đồ kiến trúc (PNG)](KIEN-TRUC.png) · [File gốc draw.io](KIEN-TRUC.drawio) · [Template CloudFormation](network.yaml)
+[Trang chủ tuần 1](../README.md) · [Kế hoạch tuần 1](KE-HOACH.md) · [Sơ đồ kiến trúc (PNG)](../kien-truc/KIEN-TRUC.png) · [File gốc draw.io](../kien-truc/KIEN-TRUC.drawio) · [Template CloudFormation](../ha-tang/network.yaml)
 
 ## 1. Thông tin phiên chạy thực tế trên AWS Learner Lab
 
@@ -29,7 +29,7 @@ VPC `10.42.0.0/16` bật cả `EnableDnsSupport` và `EnableDnsHostnames`. Mỗi
 | `DbA` | `us-east-1a` | `10.42.11.0/24` | Không | `PrivateRoutes`: chỉ có `10.42.0.0/16 -> local` |
 | `DbB` | `us-east-1b` | `10.42.12.0/24` | Không | `PrivateRoutes`: chỉ có `10.42.0.0/16 -> local` |
 
-Trước khi chạy thật, nhóm đã rà soát [network.yaml](network.yaml) và bổ sung đầy đủ các rule outbound thiết yếu trên `AppSecurityGroup`. Nếu chỉ mở mỗi `TCP 443` và `TCP 5432`, máy ảo EC2 ở tuần 2 sẽ gặp lỗi phân giải tên miền DNS, lệch đồng hồ ký gói tin AWS API hoặc không tải được gói cài đặt HTTP từ repo hệ điều hành.
+Trước khi chạy thật, nhóm đã rà soát [network.yaml](../ha-tang/network.yaml) và bổ sung đầy đủ các rule outbound thiết yếu trên `AppSecurityGroup`. Nếu chỉ mở mỗi `TCP 443` và `TCP 5432`, máy ảo EC2 ở tuần 2 sẽ gặp lỗi phân giải tên miền DNS, lệch đồng hồ ký gói tin AWS API hoặc không tải được gói cài đặt HTTP từ repo hệ điều hành.
 
 | Security Group | Inbound cho phép | Outbound cho phép |
 | --- | --- | --- |
@@ -74,60 +74,62 @@ Nhóm đã kiểm tra trực tiếp trên Console các dịch vụ sẽ dùng t�
 
 ### 5.1. CloudFormation `CREATE_COMPLETE` và `Outputs`
 
-![CloudFormation CREATE_COMPLETE](minh-chung/01-cfn-create-complete.png)
+![CloudFormation CREATE_COMPLETE](../minh-chung/01-cfn-create-complete.png)
 
-![CloudFormation Outputs phần đầu](minh-chung/02a-cfn-outputs-top.png)
+![CloudFormation Outputs phần đầu](../minh-chung/02a-cfn-outputs-top.png)
 
-![CloudFormation Outputs phần cuối](minh-chung/02b-cfn-outputs-bottom.png)
+![CloudFormation Outputs phần cuối](../minh-chung/02b-cfn-outputs-bottom.png)
 
 ### 5.2. VPC (`10.42.0.0/16`), Tags và 4 Subnets trên 2 Availability Zones
 
-![Chi tiết VPC và CIDR](minh-chung/03a-vpc-details-cidr.png)
+![Chi tiết VPC và CIDR](../minh-chung/03a-vpc-details-cidr.png)
 
-![Tags Project và Owner trên VPC](minh-chung/03b-vpc-tags.png)
+![Tags Project và Owner trên VPC](../minh-chung/03b-vpc-tags.png)
 
-![Danh sách Subnets trong tài khoản](minh-chung/04a-subnets-account-context.png)
+![Danh sách Subnets trong tài khoản](../minh-chung/04a-subnets-account-context.png)
 
-![4 Subnets với CIDR và 2 AZ](minh-chung/04b-subnets-cidr-az.png)
+![4 Subnets với CIDR và 2 AZ](../minh-chung/04b-subnets-cidr-az.png)
 
 ### 5.3. Cách ly bảng định tuyến Public và Private DB
 
 Bảng `public-rt` định tuyến `0.0.0.0/0` qua `igw-07d289783495774f8`, trong khi bảng `db-rt` chỉ giữ route nội bộ `10.42.0.0/16 -> local`:
 
-![Public Route Table](minh-chung/05-public-route-table.png)
+![Public Route Table](../minh-chung/05-public-route-table.png)
 
-![DB Private Route Table](minh-chung/06-db-private-route-table.png)
+![DB Private Route Table](../minh-chung/06-db-private-route-table.png)
 
 ### 5.4. Chuỗi 3 Security Groups (`ALB -> App -> DB`)
 
 - `AlbSecurityGroup` (`sg-08d8ae3e76f7e4b02`): Inbound `TCP 80` từ `58.186.196.253/32`, Outbound `TCP 8080` sang `AppSecurityGroup`.
 
-![ALB SG Inbound](minh-chung/07a-alb-sg-inbound.png)
+![ALB SG Inbound](../minh-chung/07a-alb-sg-inbound.png)
 
-![ALB SG Outbound](minh-chung/07b-alb-sg-outbound.png)
+![ALB SG Outbound](../minh-chung/07b-alb-sg-outbound.png)
 
 - `AppSecurityGroup` (`sg-02b5b4030ac198402`): Inbound `TCP 8080` từ `AlbSecurityGroup`, Outbound 6 rules (`53 UDP/TCP`, `80`, `443`, `123 UDP`, `5432` sang `DbSecurityGroup`).
 
-![App SG Inbound](minh-chung/08a-app-sg-inbound.png)
+![App SG Inbound](../minh-chung/08a-app-sg-inbound.png)
 
-![App SG Outbound](minh-chung/08b-app-sg-outbound.png)
+![App SG Outbound](../minh-chung/08b-app-sg-outbound.png)
 
 - `DbSecurityGroup` (`sg-0eb18c6f709649620`): Inbound chỉ nhận `TCP 5432` từ `AppSecurityGroup`.
 
-![DB SG Inbound](minh-chung/09-db-sg-inbound.png)
+![DB SG Inbound](../minh-chung/09-db-sg-inbound.png)
 
-### 5.5. RDS DB Subnet Group và kiểm tra quyền `LabInstanceProfile` / `LabRole` / `SSM`
+### 5.5. RDS DB Subnet Group, cấu hình Multi-AZ và kiểm tra quyền `LabInstanceProfile` / `LabRole` / `SSM`
 
-![RDS DB Subnet Group và Tags](minh-chung/10-rds-db-subnet-group-tags.png)
+![RDS DB Subnet Group và Tags](../minh-chung/10-rds-db-subnet-group-tags.png)
 
-![EC2 gắn LabInstanceProfile](minh-chung/11a-ec2-lab-instance-profile.png)
+![EC2 gắn LabInstanceProfile](../minh-chung/11a-ec2-lab-instance-profile.png)
 
-![Lambda gắn LabRole](minh-chung/11b-lambda-labrole.png)
+![Lambda gắn LabRole](../minh-chung/11b-lambda-labrole.png)
 
-![Systems Manager Run Command](minh-chung/11c-ssm-run-command.png)
+![Systems Manager Run Command](../minh-chung/11c-ssm-run-command.png)
+
+![Cấu hình RDS PostgreSQL Multi-AZ trên Learner Lab](../minh-chung/11d-rds-multi-az-preview.png)
 
 ### 5.6. Dọn sạch tài nguyên cuối phiên (`DELETE_COMPLETE`)
 
 Cuối phiên ngày `10/12/2026`, nhóm đã xóa stack `basic-chaos-week1-network` để không để sót tài nguyên qua đêm. Toàn bộ tài nguyên tuần 1 thuộc nhóm miễn phí nên ngân sách Vocareum giữ nguyên ở mức `Used $0 of $50`.
 
-![CloudFormation DELETE_COMPLETE](minh-chung/12-cfn-delete-complete.png)
+![CloudFormation DELETE_COMPLETE](../minh-chung/12-cfn-delete-complete.png)
