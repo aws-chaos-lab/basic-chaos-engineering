@@ -1,6 +1,6 @@
 # Végo v3 trên AWS Learner Lab
 
-[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Migration v3](web/migration_v3.sql) · [Script EC2 user data](user-data.sh) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
+[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Migration v3](web/migration_v3.sql) · [Script EC2 user data](user-data.sh) · [Lambda kiểm tra mục tiêu](lambda_check_targets.py) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
 
 ## 1. Chuẩn bị mạng, RDS và mật khẩu
 
@@ -60,12 +60,24 @@ curl.exe -i "$week2Alb/db"
 - Trước khi khởi tạo dữ liệu, `/health` có thể trả 200 trong khi `/db` trả 503. Sau khi khởi tạo, kiểm tra cả hai trả 200. Dùng header `X-App-Instance` để xác định máy phục vụ request.
 - Mở DNS của ALB. Đặt một vé miễn phí **Cloud Lab Day** và thử thanh toán mô phỏng thất bại rồi thành công với **Đêm nhạc Tần Số**. Dùng cùng một vị trí ghế ở hai suất rồi thử đặt lại vị trí đó trong suất đã giữ. Soát QR tại cổng nội bộ và xuất CSV đúng suất. Tra cứu lại mã qua ALB.
 - Lưu một mã xác nhận, để ASG thay một EC2 trong phiên kiểm thử rồi tra cứu lại qua ALB. Xác minh target trở lại khỏe ở hai AZ, tồn kho vẫn đúng và mã xác nhận cũ dùng được.
-- Chụp Target Group với hai target `healthy` ở hai AZ, ASG `2 InService`, RDS Multi-AZ `Available`, SSM Run Command thành công và trang xác nhận vé qua DNS ALB. Ghi Region, Account ID và thời điểm theo yêu cầu môn học.
+- **Kiểm tra Lambda với `LabRole` (chế độ chỉ đọc)**: Mở **Lambda → Create function → Author from scratch**, chọn runtime **Python 3.12**, mục **Execution role** chọn **Use an existing role → `LabRole`**. Dán nội dung [lambda_check_targets.py](lambda_check_targets.py) vào `lambda_function.py`, bấm **Deploy**, rồi chạy **Test** với payload JSON:
+
+```json
+{
+  "asg_name": "<tên-ASG>",
+  "db_identifier": "<tên-RDS-instance>",
+  "project": "basic-chaos-engineering",
+  "owner": "24110226-24110195"
+}
+```
+
+Xác nhận kết quả trả về `ready: true`, đúng `account_id`, `region: "us-east-1"`, hai EC2 `Online` trong SSM ở hai AZ khác nhau và RDS `multi_az: true`, `publicly_accessible: false`.
+- Chụp Target Group với hai target `healthy` ở hai AZ, ASG `2 InService`, RDS Multi-AZ `Available`, SSM Run Command thành công, kết quả chạy Lambda chỉ đọc và trang xác nhận vé qua DNS ALB. Ghi Region, Account ID và thời điểm theo yêu cầu môn học.
 - Nếu EC2 chưa khỏe, qua SSM kiểm tra `sudo tail -n 80 /var/log/cloud-init-output.log`, `sudo systemctl status event-tickets` và `sudo journalctl -u event-tickets -n 80 --no-pager`. Nếu log báo `AccessDenied` ở S3 hoặc Parameter Store, kiểm tra chính xác bucket/key, tên tham số, Region và quyền đọc của profile Learner Lab. Nếu lab chặn quyền cần thiết, lưu lỗi và trao đổi với GVHD để lấy cách cấp cấu hình được lab hỗ trợ.
 - Nếu web trả 503 ở lần chạy đầu, kiểm tra lệnh `init-db`, endpoint RDS và SG `APP → DB:5432`. Lỗi 503 trong lúc DB bị gián đoạn là số liệu đưa vào thử nghiệm tuần 3.
 - Trong [worklog](../WORKLOG.md), ghi phần AI đã hỗ trợ viết mã, script và tài liệu, cùng các cấu hình và luồng mà nhóm đã tự chạy để kiểm tra.
 
-Cuối phiên lưu minh chứng và Git commit, sau đó dọn ASG trước để EC2 không tự sinh lại. Kiểm tra EC2/EBS, xóa listener/ALB và target group, xử lý RDS và snapshot theo nhu cầu lưu dữ liệu thử, dọn Launch Template, tham số và artifact của nhóm khi không còn sử dụng. Ghi tài nguyên giữ lại và chi phí. Xóa stack mạng sau khi đã gỡ các thành phần dùng VPC.
+Cuối phiên lưu minh chứng và Git commit, sau đó dọn ASG trước để EC2 không tự sinh lại. Kiểm tra EC2/EBS, xóa listener/ALB, target group và hàm Lambda thử nghiệm, xử lý RDS và snapshot theo nhu cầu lưu dữ liệu thử, dọn Launch Template, tham số và artifact của nhóm khi không còn sử dụng. Ghi tài nguyên giữ lại và chi phí. Xóa stack mạng sau khi đã gỡ các thành phần dùng VPC.
 
 ## Chạy web trên máy cá nhân
 

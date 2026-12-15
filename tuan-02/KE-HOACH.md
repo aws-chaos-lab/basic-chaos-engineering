@@ -1,6 +1,6 @@
 # Tuần 2 — Triển khai và kiểm tra từng thành phần
 
-[Hướng dẫn triển khai Learner Lab](TRIEN-KHAI.md) · [Ứng dụng Flask](web/app.py) · [Script Launch Template](user-data.sh)
+[Hướng dẫn triển khai Learner Lab](TRIEN-KHAI.md) · [Ứng dụng Flask](web/app.py) · [Script Launch Template](user-data.sh) · [Lambda kiểm tra mục tiêu](lambda_check_targets.py)
 
 | Người | Công việc | Giờ |
 | --- | --- | ---: |
