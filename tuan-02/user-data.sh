@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Edit these values before pasting this script into the launch template.
 AWS_REGION='us-east-1'
-APP_ARTIFACT='s3://REPLACE-ME/event-tickets/v3/web.tar.gz'
+APP_ARTIFACT='s3://REPLACE-ME/event-tickets/v1.0.0/web.tar.gz'
 DB_HOST='REPLACE-ME.rds.amazonaws.com'
 DB_NAME='eventtickets'
 DB_USER='ticketadmin'

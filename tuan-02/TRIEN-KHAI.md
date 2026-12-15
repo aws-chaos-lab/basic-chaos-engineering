@@ -1,24 +1,24 @@
-# Végo v3 trên AWS Learner Lab
+# Végo trên AWS Learner Lab
 
-[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Migration v3](web/migration_v3.sql) · [Script EC2 user data](user-data.sh) · [Lambda kiểm tra mục tiêu](lambda_check_targets.py) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
+[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Migration DB](web/migration_v3.sql) · [Script EC2 user data](user-data.sh) · [Lambda kiểm tra mục tiêu](lambda_check_targets.py) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
 
 ## 1. Chuẩn bị mạng, RDS và mật khẩu
 
-1. Mở phiên Learner Lab, dùng `us-east-1` và triển khai lại stack mạng nếu đã dọn từ tuần 1. Lấy Outputs của stack hiện tại. Giữ `Project=basic-chaos-engineering` và `Owner=<mã nhóm hoặc MSSV>` trên các tài nguyên hỗ trợ tag.
+1. Mở phiên Learner Lab, dùng `us-east-1` và triển khai lại stack mạng nếu đã dọn từ tuần 1. Lấy Outputs của stack hiện tại. Giữ `Project=basic-chaos-engineering` và `Owner=24110226-24110195` trên các tài nguyên hỗ trợ tag.
 2. Mở **RDS → Databases → Create database → Standard create → PostgreSQL**. Chọn **Multi-AZ DB instance** có một standby và dùng lớp DB được lab cho phép. Cấu hình VPC tuần 1, DB subnet group và **chỉ** gắn SG DB. Chọn **Public access: No**. Đặt **Initial database name** là `eventtickets`, user ví dụ `ticketadmin`, chọn quản lý mật khẩu thủ công. Chờ trạng thái `Available` rồi lưu **Endpoint** kết nối, cổng `5432`.
 3. Trong **Systems Manager → Parameter Store**, tạo tham số Standard loại **SecureString**, tên `/basic-chaos/event-tickets/db-password`, dùng khóa mặc định `alias/aws/ssm`. Nhập mật khẩu PostgreSQL từ bước trên trực tiếp trong Console. Script lấy mật khẩu bằng quyền của EC2. Hướng dẫn dùng tài khoản quản trị DB cho cả khởi tạo và demo trong lab. Tài khoản này có quyền rộng trong PostgreSQL.
 4. Dùng dữ liệu giả khi thử form. ALB mở HTTP cho IP công cộng `/32` của máy thử như cấu hình tuần 1. Nếu dùng mạng khác khi quay demo, cập nhật `TesterCidr` của stack.
 
 ## 2. Đóng gói và tải mã lên S3
 
-Dùng [gói web-v3.tar.gz](web-v3.tar.gz) có sẵn. Nếu đã sửa mã nguồn, đóng gói lại từ thư mục `tuan-02` bằng PowerShell:
+Dùng gói mã nguồn phiên bản `v1.0.0` ([web-v3.tar.gz](web-v3.tar.gz)) có sẵn. Nếu đã sửa mã nguồn, đóng gói lại từ thư mục `tuan-02` bằng PowerShell:
 
 ```powershell
 tar -czf web-v3.tar.gz -C web app.py admin.py booking.py operations.py seatmap.py sessions.py schema.sql migration_v3.sql requirements.txt templates static
 tar -tf web-v3.tar.gz
 ```
 
-Tạo hoặc dùng bucket cùng tài khoản và Region, giữ **Block Public Access**, gắn tag và upload `web-v3.tar.gz` vào key `event-tickets/v3/web.tar.gz`. Bucket phải cho phép `LabInstanceProfile` đọc đối tượng qua quyền AWS có sẵn. Giữ đối tượng và tham số trong suốt phiên thử để EC2 thay thế có thể tự boot. Khi triển khai bản mới, dùng key mới và cập nhật phiên bản Launch Template.
+Tạo hoặc dùng bucket cùng tài khoản và Region, giữ **Block Public Access**, gắn tag và upload `web-v3.tar.gz` vào key `event-tickets/v1.0.0/web.tar.gz`. Bucket phải cho phép `LabInstanceProfile` đọc đối tượng qua quyền AWS có sẵn. Giữ đối tượng và tham số trong suốt phiên thử để EC2 thay thế có thể tự boot. Khi triển khai bản mới, dùng key mới và cập nhật phiên bản Launch Template.
 
 ## 3. Tạo Target Group, ALB và Auto Scaling Group
 
@@ -45,9 +45,9 @@ systemd-run --wait --pipe --collect \
   /opt/event-tickets/.venv/bin/flask --app app init-db
 ```
 
-Lệnh tạo hoặc nâng cấp bảng và khởi tạo sáu sự kiện mẫu. **Đêm nhạc Tần Số** có hai suất để thử cùng vị trí ghế. Schema và seed có thể áp dụng lại. Migration v3 gắn mỗi sự kiện cũ với một suất chính, giữ mã tra cứu và phát mã soát riêng cho từng vé cũ. App trên cả hai EC2 dùng chung RDS. EC2 thay thế chỉ cần cài app và kết nối vào DB đã khởi tạo.
+Lệnh tạo hoặc nâng cấp bảng và khởi tạo sáu sự kiện mẫu. **Đêm nhạc Tần Số** có hai suất để thử cùng vị trí ghế. Schema và seed có thể áp dụng lại. Script migration gắn mỗi sự kiện cũ với một suất chính, giữ mã tra cứu và phát mã soát riêng cho từng vé cũ. App trên cả hai EC2 dùng chung RDS. EC2 thay thế chỉ cần cài app và kết nối vào DB đã khởi tạo.
 
-Khi nâng từ v2, lưu phiên bản Launch Template và chụp snapshot RDS trước. Dừng nhận lưu lượng đặt vé của v2, để các lượt giữ 5 phút hết hạn, rồi chạy `init-db` bằng gói v3 trước khi đưa target v3 vào listener. Kiểm tra vé cũ và một đơn v3 trước khi mở lại. Nếu cần quay về v2, dùng Launch Template v2 và DB từ snapshot trước nâng cấp. Giữ DB v3 riêng để đối chiếu những đơn phát sinh sau khi mở lại.
+Khi nâng cấp lên bản phát hành mã nguồn `v1.0.0`, lưu phiên bản Launch Template và chụp snapshot RDS trước. Dừng nhận lưu lượng đặt vé của bản cũ, để các lượt giữ 5 phút hết hạn, rồi chạy `init-db` bằng gói mã nguồn `v1.0.0` trước khi đưa target mới vào listener. Kiểm tra vé cũ và một đơn mới trước khi mở lại. Nếu cần quay về bản cũ, dùng Launch Template trước đó và DB từ snapshot trước nâng cấp. Giữ bản DB mới riêng để đối chiếu những đơn phát sinh sau khi mở lại.
 
 ## 5. Kiểm tra và lưu minh chứng
 

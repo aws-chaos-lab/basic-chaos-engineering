@@ -29,8 +29,8 @@ Thành viên 2: Phan Tiến Đạt (`24110195`)
 - Đã kiểm thử với PostgreSQL cục bộ, gồm đặt trùng ghế, hết hạn giữ chỗ, gửi lại xác nhận, tra cứu vé cũ và hành vi khi DB gián đoạn. Các bước triển khai lên ALB, ASG, RDS và SSM xem trong [hướng dẫn tuần 2](tuan-02/TRIEN-KHAI.md).
 - Đã chạy Chromium với giao diện desktop và điện thoại. Trang quản trị phát hiện 36 ghế trong một khu của ảnh mẫu, cho chỉnh số ghế, thêm câu hỏi rồi mở và đóng đặt vé.
 
-### Tuần 2 · Nâng cấp Végo v3
+### Tuần 2 · Hoàn thiện web Végo
 
 - AI hỗ trợ tách suất và tồn kho, nâng dữ liệu vé cũ, phát QR theo từng vé, bổ sung thanh toán mô phỏng, soát vé, hủy đơn, xuất CSV và phân vai trong cổng nội bộ. Sơ đồ hỗ trợ đánh số theo nhóm, đánh dấu lối đi, chặn ghế theo suất và chọn ghế liền nhau.
 - Trình duyệt Chromium đã thử luồng đặt vé miễn phí, thanh toán thất bại rồi thử lại, đọc QR từ camera mô phỏng, kiểm quyền nhân viên soát vé, CSV, nhập sơ đồ và chọn ghế theo lối đi.
-- [Gói bàn giao Végo v3](tuan-02/vego-aws-tuan-02-v3.zip) gồm mã nguồn, gói triển khai EC2, migration, kiểm thử tích hợp và hướng dẫn. Kiểm chứng ALB/ASG/RDS trên AWS cần chạy trong phiên Learner Lab.
+- [Gói bàn giao mã nguồn Végo (`v1.0.0`)](tuan-02/vego-aws-tuan-02-v3.zip) gồm mã nguồn, gói triển khai EC2, migration, kiểm thử tích hợp và hướng dẫn. Kiểm chứng ALB/ASG/RDS trên AWS cần chạy trong phiên Learner Lab.

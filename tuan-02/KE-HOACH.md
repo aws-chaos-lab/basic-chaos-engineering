@@ -4,10 +4,10 @@
 
 | Người | Công việc | Giờ |
 | --- | --- | ---: |
-| SV A | Viết ứng dụng và bootstrap trong Launch Template. Tạo ALB, target group và ASG đa AZ. | 5 |
-| SV A | Kiểm tra health check, phân phối request, bootstrap lúc thay máy và SSM Agent. | 3 |
-| SV B | Tạo RDS Multi-AZ kiểu DB instance, DB subnet group, dữ liệu thử và kết nối ứng dụng. | 5 |
-| SV B | Kiểm tra DB read/write, sao lưu dữ liệu mẫu, cấu hình Lambda với LabRole và chạy kiểm tra gọi thử. | 3 |
+| Phạm Quốc Huy (`24110226`) | Viết ứng dụng và bootstrap trong Launch Template. Tạo ALB, target group và ASG đa AZ. | 5 |
+| Phạm Quốc Huy (`24110226`) | Kiểm tra health check, phân phối request, bootstrap lúc thay máy và SSM Agent. | 3 |
+| Phan Tiến Đạt (`24110195`) | Tạo RDS Multi-AZ kiểu DB instance, DB subnet group, dữ liệu thử và kết nối ứng dụng. | 5 |
+| Phan Tiến Đạt (`24110195`) | Kiểm tra DB read/write, sao lưu dữ liệu mẫu, cấu hình Lambda với LabRole và chạy kiểm tra gọi thử. | 3 |
 
 ## Cấu hình và kiểm tra
 
@@ -17,7 +17,7 @@
 4. Xác nhận RDS báo Multi-AZ và private. Truyền thông tin kết nối qua cơ chế cấu hình bảo mật được lab cho phép. Không nhúng mật khẩu vào Git, user data hoặc log.
 5. Xác nhận cả hai EC2 hiện `Online` trong SSM. Chạy lệnh chỉ đọc qua Run Command và thử invoke Lambda ở chế độ chỉ kiểm tra mục tiêu.
 
-## Phạm vi web Végo v3
+## Phạm vi web Végo
 
 Dùng Flask, HTML render từ server và JavaScript cho tương tác. Khách tìm theo tên, lọc ngày, thể loại và tình trạng vé, sau đó chọn suất và hạng vé theo số lượng hoặc vị trí ghế. Mỗi đơn có tối đa tám vé và giữ tối đa năm phút. Vé có giá đi qua bước mô phỏng thanh toán. Mỗi vé đã xác nhận có QR vào cửa và cả đơn dùng chung một mã tra cứu.
 
