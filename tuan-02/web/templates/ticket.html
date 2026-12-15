@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Xác nhận vé · Végo{% endblock %}
+{% block content %}
+<section class="panel ticket">
+  <div class="success-mark" aria-hidden="true">✓</div>
+  <h1>Đặt vé thành công</h1>
+  <h2>{{ ticket.name }}</h2>
+  <p class="details">{{ ticket.event_date.strftime('%d/%m/%Y') }} · {{ ticket.event_time.strftime('%H:%M') }} · {{ ticket.venue }}</p>
+  {% if ticket["items"] %}
+  <ul class="order-items">
+    {% for item in ticket["items"] %}
+    <li><span>{{ item.name }} · {{ item.location if item.location else item.quantity ~ ' vé' }}</span><strong>{{ (item.price * item.quantity)|vnd }}</strong></li>
+    {% endfor %}
+  </ul>
+  <div class="total"><span>Tổng cộng</span><strong>{{ ticket.total|vnd }}</strong></div>
+  {% endif %}
+  <div class="ticket-code"><span>Mã tra cứu</span><code>{{ ticket.code }}</code></div>
+  <p>Lưu mã này để tra cứu vé sau.</p>
+  <a class="button" href="{{ url_for('index') }}">Về danh sách sự kiện</a>
+</section>
+{% endblock %}

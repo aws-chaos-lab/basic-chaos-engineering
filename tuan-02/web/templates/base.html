@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Végo · Vé sự kiện{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung</a>
+  <header class="site-header">
+    <nav class="wrap" aria-label="Điều hướng chính">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-icon" aria-hidden="true">✦</span> Végo<span class="brand-dot">.</span></a>
+      <div class="nav-links">
+        <a href="{{ url_for('index') }}">Khám phá</a>
+        <a class="nav-link" href="{{ url_for('lookup') }}">Tra cứu vé <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+  <main class="wrap" id="main">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer"><div class="wrap"><strong>Végo.</strong><span>Đặt vé sự kiện · Bản demo</span></div></footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

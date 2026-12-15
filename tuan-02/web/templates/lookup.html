@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Tra cứu vé · Vé sự kiện{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Tra cứu vé</h1>
+  <p>Nhập mã trên trang xác nhận đăng ký.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('lookup') }}">
+    <label for="code">Mã vé</label>
+    <input id="code" name="code" maxlength="30" autocomplete="off" spellcheck="false" required>
+    <button class="button" type="submit">Tra cứu</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Quản trị sự kiện · Végo{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1>Quản trị sự kiện</h1>
+  <form method="post" action="{{ url_for('admin.create') }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button class="button" type="submit">Tạo sự kiện</button>
+  </form>
+</div>
+<section class="panel">
+  <ul class="admin-events">
+    {% for event in events %}
+    <li>
+      <div><a href="{{ url_for('admin.edit', event_id=event.id) }}">{{ event.name }}</a><p>{{ event.event_date.strftime('%d/%m/%Y') }} · {{ event.category }}{{ ' · ' ~ event.venue if event.venue }}</p></div>
+      <span class="pill">{{ {'draft': 'Bản nháp', 'published': 'Đang mở', 'closed': 'Đã đóng'}[event.status] }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+<form method="post" action="{{ url_for('admin.logout') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button class="button secondary" type="submit">Đăng xuất</button>
+</form>
+{% endblock %}

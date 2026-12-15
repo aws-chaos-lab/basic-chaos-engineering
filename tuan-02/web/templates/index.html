@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+{% if featured %}
+<section class="hero cover-music" aria-labelledby="featured">
+  <div class="hero-content">
+    <span class="eyebrow">ÂM NHẠC · {{ featured.event_date.strftime('%d.%m.%Y') }}</span>
+    <h1 id="featured">{{ featured.name }}</h1>
+    <p>Nhạc indie, sân khấu gần và một đêm dành cho những người yêu nhạc.</p>
+    <a class="button" href="{{ url_for('event_detail', event_id=featured.id) }}">Xem sự kiện <span aria-hidden="true">↗</span></a>
+  </div>
+</section>
+{% endif %}
+<section class="discovery" aria-labelledby="discover">
+  <div class="section-head">
+    <h{{ 2 if featured else 1 }} id="discover">Khám phá sự kiện</h{{ 2 if featured else 1 }}>
+    <form class="search" method="get">
+      {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+      <label class="sr-only" for="search">Tìm tên sự kiện</label>
+      <input id="search" name="q" type="search" maxlength="100" value="{{ query }}" placeholder="Tìm sự kiện">
+      <button class="button secondary" type="submit">Tìm</button>
+    </form>
+  </div>
+  <nav class="filters" aria-label="Thể loại sự kiện">
+    <a href="{{ url_for('index', q=query or None) }}" {% if not category %}aria-current="page"{% endif %}>Tất cả</a>
+    {% for item in categories %}
+    <a href="{{ url_for('index', q=query or None, category=item) }}" {% if item == category %}aria-current="page"{% endif %}>{{ item }}</a>
+    {% endfor %}
+  </nav>
+  <div class="event-grid">
+    {% for event in events %}
+    <article class="event-card">
+      <a class="card-art cover-{{ event.cover or 'workshop' }}" href="{{ url_for('event_detail', event_id=event.id) }}" tabindex="-1" aria-hidden="true">
+        <span class="category">{{ event.category }}</span>
+      </a>
+      <div class="event-body">
+        <p class="date">{{ event.event_date.strftime('%d/%m/%Y') }} · {{ event.event_time.strftime('%H:%M') }}</p>
+        <h3><a href="{{ url_for('event_detail', event_id=event.id) }}">{{ event.name }}</a></h3>
+        <p class="details">{{ event.venue }}</p>
+        <div class="card-footer">
+          <strong>{{ 'Từ ' if event.min_price else '' }}{{ event.min_price|vnd }}</strong>
+          <span>{{ 'Đã đóng' if event.status == 'closed' else ('Hết vé' if not event.remaining else ('Chọn ghế' if event.booking_mode == 'seating' else 'Chọn số lượng')) }}</span>
+        </div>
+      </div>
+    </article>
+    {% else %}
+    <p class="empty">Chưa tìm thấy sự kiện phù hợp.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

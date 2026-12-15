@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ event.name }} · Quản trị Végo{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin.dashboard') }}">← Quản trị sự kiện</a>
+<div class="section-head"><h1>{{ event.name }}</h1><span class="pill">{{ {'draft': 'Bản nháp', 'published': 'Đang mở', 'closed': 'Đã đóng'}[event.status] }}</span></div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if event.status != 'draft' %}
+<section class="panel">
+  <p>{{ event.venue }} · {{ event.category }}</p>
+  <a class="button secondary" href="{{ url_for('event_detail', event_id=event.id) }}">Xem trang sự kiện</a>
+  {% if event.status == 'published' %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button class="button" name="action" value="close">Đóng nhận đặt vé</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<form id="event-editor" method="post"
+      data-upload="{{ url_for('admin.upload', event_id=event.id) }}"
+      data-detect="{{ url_for('admin.detect', event_id=event.id) }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <input type="hidden" name="settings" id="admin-settings">
+  <input type="hidden" name="draft_version" value="{{ event.draft_version }}">
+  <section class="panel">
+    <h2>Thông tin sự kiện</h2>
+    <div class="admin-grid">
+      <label>Tên sự kiện<input name="name" required maxlength="120" value="{{ event.name }}"></label>
+      <label>Địa điểm<input name="venue" maxlength="150" value="{{ event.venue }}"></label>
+      <label>Ngày diễn ra<input name="event_date" type="date" required value="{{ event.event_date }}"></label>
+      <label>Giờ Việt Nam<input name="event_time" type="time" required value="{{ event.event_time }}"></label>
+      <label>Thể loại<select name="category">{% for category in categories %}<option {{ 'selected' if event.category == category }}>{{ category }}</option>{% endfor %}</select></label>
+      <label>Chế độ đặt vé<select name="booking_mode" id="admin-mode">
+        <option value="quantity" {{ 'selected' if event.booking_mode == 'quantity' }}>Chọn số lượng</option>
+        <option value="seating" {{ 'selected' if event.booking_mode == 'seating' }}>Chọn ghế</option>
+      </select></label>
+    </div>
+    <label>Mô tả<textarea name="description" rows="3" maxlength="1500">{{ event.description }}</textarea></label>
+  </section>
+  <section class="panel">
+    <div class="section-head"><h2>Hạng vé</h2><button class="button secondary" id="add-tier" type="button">Thêm hạng</button></div>
+    <div id="admin-tiers"></div>
+  </section>
+  <section class="panel">
+    <div class="section-head"><h2>Câu hỏi đăng ký</h2><button class="button secondary" id="add-question" type="button">Thêm câu hỏi</button></div>
+    <div id="admin-questions"></div>
+  </section>
+  <section class="panel" id="admin-seating" hidden>
+    <h2>Sơ đồ ghế</h2>
+    <div class="toolbar">
+      <label>Ảnh PNG hoặc JPEG<input id="map-upload" type="file" accept="image/png,image/jpeg"></label>
+      <button class="button secondary" type="button" id="upload-image">Tải ảnh lên</button>
+    </div>
+    <p id="admin-status" class="notice" role="status" hidden></p>
+    <div id="map-editor" {% if not event.has_map %}hidden{% endif %}>
+      <div class="toolbar map-actions">
+        <label>Khu mặc định<input id="map-section" value="A" maxlength="30"></label>
+        <label>Hạng ghế<select id="map-tier"></select></label>
+        <label>Kích thước nhỏ nhất (px)<input id="min-size" type="number" value="12" min="3" max="200"></label>
+        <label>Kích thước lớn nhất (px)<input id="max-size" type="number" value="32" min="3" max="200"></label>
+      </div>
+      <div class="toolbar map-actions">
+        <button class="button secondary" type="button" id="scan-mode" aria-pressed="true">Khoanh vùng</button>
+        <button class="button secondary" type="button" id="scan-seats">Nhận diện ghế</button>
+        <button class="button secondary" type="button" id="add-mode" aria-pressed="false">Đặt ghế thủ công</button>
+        <button class="button secondary" type="button" id="move-mode" aria-pressed="false">Di chuyển ghế</button>
+      </div>
+      <div class="map editor-map" id="admin-map">
+        <img id="map-image" {% if event.has_map %}src="{{ url_for('admin.image', event_id=event.id) }}"{% endif %} alt="Ảnh sơ đồ để hiệu chỉnh vị trí ghế" draggable="false">
+        <div id="scan-region" hidden></div>
+      </div>
+      <details id="seat-editor-panel">
+        <summary>Chỉnh sửa ghế <span id="seat-count"></span></summary>
+        <div class="toolbar"><label>Chọn ghế<select id="seat-edit-select"></select></label><button class="button secondary" type="button" id="delete-seat">Xóa ghế đã chọn</button></div>
+        <div class="admin-grid" id="seat-fields"></div>
+      </details>
+    </div>
+    <label class="checkbox"><input type="checkbox" name="reviewed" value="yes"> Tôi đã duyệt vị trí, nhãn và hạng vé của từng ghế</label>
+  </section>
+  <div class="toolbar">
+    <button class="button secondary" name="action" value="save">Lưu bản nháp</button>
+    <button class="button" name="action" value="publish">Mở nhận đặt vé</button>
+  </div>
+  <noscript><p>Bật JavaScript để chỉnh sửa cấu hình sự kiện.</p></noscript>
+</form>
+<script type="application/json" id="admin-data">{{ event.settings|tojson }}</script>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if event.status == 'draft' %}<script src="{{ url_for('static', filename='admin.js') }}" defer></script>{% endif %}{% endblock %}
