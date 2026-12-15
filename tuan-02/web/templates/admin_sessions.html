@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Suất diễn · Végo{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin.edit', event_id=event.id) }}">← {{ event.name }}</a>
+<div class="section-head">
+  <h1>Suất diễn</h1>
+  {% if show %}<a class="button secondary" href="{{ url_for('admin.new_show', event_id=event.id) }}">Thêm suất</a>{% endif %}
+</div>
+<div class="ops-layout">
+  <section class="panel">
+    <h2>Các suất</h2>
+    <ul class="admin-events">
+      {% for item in shows %}
+      <li><div><a href="{{ url_for('admin.edit_show', event_id=event.id, show_id=item.id) }}">{{ item.label }}</a>
+        <p>{{ item.starts_at|local_date }} · {{ 'Đã đóng' if item.sales_state == 'closed' else 'Chưa mở' if item.sales_state == 'upcoming' else 'Đang mở' }}</p></div>
+        <a href="{{ url_for('admin.orders', show_id=item.id) }}">Đơn</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>{{ 'Cấu hình ' ~ show.label if show else 'Thêm suất' }}</h2>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <div class="admin-grid">
+        <label>Tên suất <input name="label" value="{{ request.form.get('label', show.label if show else '') }}" maxlength="80" required></label>
+        <label>Ngày giờ diễn <input type="datetime-local" name="starts_at" value="{{ request.form.get('starts_at', show.starts_at|form_date if show else '') }}" required></label>
+        <label>Mở bán <input type="datetime-local" name="sales_open_at" value="{{ request.form.get('sales_open_at', show.sales_open_at|form_date if show else '') }}"></label>
+        <label>Đóng bán <input type="datetime-local" name="sales_close_at" value="{{ request.form.get('sales_close_at', show.sales_close_at|form_date if show else '') }}"></label>
+      </div>
+      <p class="details">Tất cả mốc theo giờ Việt Nam. Bỏ trống giờ đóng bán để kết thúc khi suất bắt đầu.</p>
+      <label>Trạng thái
+        {% set state = request.form.get('status', show.status if show else 'open') %}
+        <select name="status"><option value="open" {{ 'selected' if state == 'open' }}>Theo lịch mở bán</option><option value="closed" {{ 'selected' if state == 'closed' }}>Đóng bán</option></select>
+      </label>
+      <fieldset>
+        <legend>Giá và hạn mức theo suất</legend>
+        {% for tier in configs.tiers %}
+          {% set overrides = show.offers.get(tier.id, {}) if show else {} %}
+          <div class="admin-grid offer-row">
+            <label>{{ tier.name }} · Giá (đ)<input type="number" name="price_{{ tier.id }}" min="0" max="100000000"
+                   placeholder="{{ tier.price }}" value="{{ request.form.get('price_' ~ tier.id, overrides.get('price', '')) }}"></label>
+            {% if event.booking_mode == 'quantity' %}
+            <label>{{ tier.name }} · Số lượng<input type="number" name="capacity_{{ tier.id }}" min="0" max="100000"
+                   placeholder="{{ tier.capacity }}" value="{{ request.form.get('capacity_' ~ tier.id, overrides.get('capacity', '')) }}"></label>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <p class="details">Trường bỏ trống dùng cấu hình gốc của hạng vé.</p>
+      </fieldset>
+      {% if configs.seats %}
+      <details>
+        <summary>Chặn ghế của suất</summary>
+        {% set blocked = request.form.getlist('blocked_seats') if request.method == 'POST' else show.blocked_seats if show else [] %}
+        <div class="block-seat-grid">
+          {% for seat in configs.seats %}
+          <label class="checkbox"><input type="checkbox" name="blocked_seats" value="{{ seat.id }}" {{ 'checked' if seat.id in blocked }}>
+            {{ seat.section }} · Hàng {{ seat.row }} · Ghế {{ seat.number }}</label>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <button class="button" type="submit">{{ 'Lưu suất' if show else 'Tạo suất' }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

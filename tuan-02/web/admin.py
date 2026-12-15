@@ -2,13 +2,14 @@ import hmac
 import json
 import re
 import secrets
-from datetime import date, time
+from datetime import date, datetime, time
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 from psycopg.types.json import Jsonb
 
 from booking import CATEGORIES, DEFAULT_SETTINGS, BookingError
 from seatmap import normalize_image, propose_seats
+from sessions import LOCAL_TIME
 
 
 admin = Blueprint("admin", __name__, url_prefix="/admin")
@@ -30,13 +31,19 @@ def load_event(connection, event_id, lock=False):
 def protect_admin():
     if not current_app.config["SECRET_KEY"] or not current_app.config["ADMIN_PASSWORD"]:
         abort(404)
-    if request.endpoint != "admin.login" and not session.get("admin"):
+    role = session.get("role")
+    if request.endpoint != "admin.login" and not role:
         return redirect(url_for("admin.login"), code=303)
+    if role == "checkin" and request.endpoint not in {"admin.scanner", "admin.check_in", "admin.logout", "admin.login"}:
+        abort(403)
     if request.endpoint == "admin.upload":
         request.max_content_length = 5 * 1024 * 1024 + 8192
     elif request.endpoint == "admin.edit":
         request.max_content_length = 400 * 1024
         request.max_form_memory_size = 400 * 1024
+    elif request.endpoint in {"admin.new_show", "admin.edit_show"}:
+        request.max_content_length = 64 * 1024
+        request.max_form_memory_size = 64 * 1024
     if request.method == "POST":
         expected = session.get("csrf", "")
         supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf", "")
@@ -49,10 +56,13 @@ def login():
     error = None
     if request.method == "POST":
         password = request.form.get("password", "")
-        if hmac.compare_digest(password.encode(), current_app.config["ADMIN_PASSWORD"].encode()):
+        role = request.form.get("role", "organizer")
+        key = {"organizer": "ADMIN_PASSWORD", "checkin": "CHECKIN_PASSWORD"}.get(role)
+        expected = current_app.config.get(key) if key else None
+        if expected and hmac.compare_digest(password.encode(), expected.encode()):
             session.clear()
-            session.update(admin=True, csrf=secrets.token_urlsafe(24))
-            return redirect(url_for("admin.dashboard"), code=303)
+            session.update(role=role, csrf=secrets.token_urlsafe(24))
+            return redirect(url_for("admin.scanner" if role == "checkin" else "admin.dashboard"), code=303)
         error = "Mật khẩu quản trị chưa đúng."
     session.setdefault("csrf", secrets.token_urlsafe(24))
     return render_template("admin_login.html", error=error), 401 if error else 200
@@ -82,6 +92,12 @@ def create():
                RETURNING id""",
             (Jsonb(DEFAULT_SETTINGS),),
         ).fetchone()
+        connection.execute(
+            """INSERT INTO event_sessions (event_id, is_default, label, starts_at)
+               SELECT id, true, 'Suất chính', (event_date + event_time) AT TIME ZONE 'Asia/Ho_Chi_Minh'
+               FROM events WHERE id = %s""",
+            (row["id"],),
+        )
     return redirect(url_for("admin.edit", event_id=row["id"]), code=303)
 
 
@@ -165,7 +181,7 @@ def parse_settings(raw, mode):
             locations.add(key)
             points.add((x, y))
             seats.append(dict(id=identifier(item.get("id")), section=location[0], row=location[1], number=location[2],
-                              tier=tier, x=x, y=y))
+                              tier=tier, x=x, y=y, break_after=item.get("break_after") is True))
     unique(seats)
     return {"tiers": tiers, "questions": questions, "seats": seats}
 
@@ -210,6 +226,18 @@ def edit(event_id):
             if action == "publish" and values["booking_mode"] == "seating":
                 if not event["has_map"] or not configs["seats"] or request.form.get("reviewed") != "yes":
                     raise ValueError("Cần có ảnh, ít nhất một ghế và xác nhận đã duyệt sơ đồ.")
+            if (event_date, event_time) != (event["event_date"], event["event_time"]):
+                show = connection.execute(
+                    """SELECT sales_open_at, sales_close_at FROM event_sessions
+                       WHERE event_id = %s AND is_default FOR UPDATE""", (event_id,),
+                ).fetchone()
+                start = datetime.combine(event_date, event_time, tzinfo=LOCAL_TIME)
+                if ((show["sales_open_at"] and show["sales_open_at"] >= start)
+                        or (show["sales_close_at"] and show["sales_close_at"] > start)):
+                    raise ValueError("Chỉnh lại khung bán vé của suất chính trước khi đổi giờ sự kiện.")
+                connection.execute(
+                    "UPDATE event_sessions SET starts_at = %s WHERE event_id = %s AND is_default", (start, event_id),
+                )
         except ValueError as error:
             # Preserve form data and edited seats so invalid input can be corrected in place.
             if isinstance(raw, dict):

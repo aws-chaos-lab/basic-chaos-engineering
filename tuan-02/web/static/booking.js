@@ -12,6 +12,7 @@ const quantities = [...document.querySelectorAll("[data-quantity]")];
 const start = document.querySelector("#start-hold");
 const checkout = document.querySelector("#checkout");
 const edit = document.querySelector("#edit-selection");
+const payment = document.querySelector("#demo-payment");
 const errorBox = document.querySelector("#booking-error");
 const formatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 const seatButtons = new Map();
@@ -103,6 +104,8 @@ function render() {
   start.disabled = busy || !available || count < 1 || count > 8 || !valid;
   start.hidden = Boolean(hold);
   checkout.hidden = !hold;
+  payment.hidden = !hold?.total;
+  payment.querySelector("select").disabled = payment.hidden;
   checkout.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
   quantities.forEach((field) => {
     const left = stock.quantities[field.dataset.quantity];
@@ -116,19 +119,20 @@ function render() {
 function renderSeats(available) {
   const unavailable = new Set(stock.taken);
   const sold = new Set(stock.booked);
+  const blocked = new Set(stock.blocked);
   const options = [];
   for (const [id, button] of seatButtons) {
     const seat = seats.get(id);
     const visible = !filter.value || filter.value === seat.tier;
     const selected = picked.has(id);
-    const state = selected ? "selected" : sold.has(id) ? "sold" : unavailable.has(id) ? "held" : "free";
+    const state = selected ? "selected" : blocked.has(id) ? "blocked" : sold.has(id) ? "sold" : unavailable.has(id) ? "held" : "free";
     const description = button.dataset.label + " · " + {
-      free: "Còn trống", selected: "Đang chọn", held: "Đang giữ", sold: "Đã đặt",
+      free: "Còn trống", selected: "Đang chọn", held: "Đang giữ", sold: "Đã đặt", blocked: "Đã chặn",
     }[state];
     button.hidden = !visible;
     button.disabled = busy || Boolean(hold) || !available || (unavailable.has(id) && !selected);
     button.dataset.state = state;
-    button.textContent = { free: "", selected: "✓", held: "–", sold: "×" }[state];
+    button.textContent = { free: "", selected: "✓", held: "–", sold: "×", blocked: "⊘" }[state];
     button.setAttribute("aria-pressed", String(selected));
     button.setAttribute("aria-label", description);
     button.title = description;
@@ -139,6 +143,43 @@ function renderSeats(available) {
   if (options.some((option) => option.value === last)) seatList.value = last;
   seatList.disabled = !options.length;
   document.querySelector("#add-seat").disabled = !options.length;
+  document.querySelector("#suggest-seats").disabled = busy || Boolean(hold) || !available;
+}
+
+function suggestSeats() {
+  const field = document.querySelector("#group-size");
+  if (!field.validity.valid || !Number.isInteger(field.valueAsNumber)) {
+    showError("Chọn nhóm từ 2 đến 8 ghế.");
+    return;
+  }
+  const unavailable = new Set(stock.taken);
+  const rows = new Map();
+  for (const seat of seats.values()) {
+    const key = JSON.stringify([seat.section, seat.row]);
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(seat);
+  }
+  for (const row of rows.values()) {
+    let consecutive = [];
+    for (const seat of row.sort((first, second) => first.x - second.x)) {
+      if (unavailable.has(seat.id) || (filter.value && filter.value !== seat.tier)) {
+        consecutive = [];
+        continue;
+      }
+      const last = consecutive.at(-1);
+      if (last && (last.tier !== seat.tier || last.break_after)) consecutive = [];
+      consecutive.push(seat);
+      if (consecutive.length === field.valueAsNumber) {
+        picked.clear();
+        consecutive.forEach((choice) => picked.add(choice.id));
+        showError();
+        render();
+        seatButtons.get(seat.id).focus();
+        return;
+      }
+    }
+  }
+  showError("Chưa có nhóm ghế liền nhau phù hợp.");
 }
 
 async function api(url, options) {
@@ -217,7 +258,11 @@ checkout.addEventListener("submit", async (event) => {
 });
 
 async function clearHold(release) {
-  if (release && hold) await api(booking.dataset.hold + "/" + hold.token, { method: "DELETE" });
+  if (release && hold) {
+    const url = new URL(booking.dataset.hold, window.location.href);
+    url.pathname += "/" + hold.token;
+    await api(url, { method: "DELETE" });
+  }
   hold = null;
   pending = null;
   attemptedConfirmation = false;
@@ -269,6 +314,7 @@ if (seatMap) {
   }
   filter.addEventListener("change", render);
   document.querySelector("#add-seat").addEventListener("click", () => changeSeat(seatList.value, false));
+  document.querySelector("#suggest-seats").addEventListener("click", suggestSeats);
   for (const [id, step] of [["zoom-in", 25], ["zoom-out", -25]]) {
     document.querySelector("#" + id).addEventListener("click", () => {
       zoom = Math.max(100, Math.min(300, zoom + step));

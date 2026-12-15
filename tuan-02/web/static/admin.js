@@ -179,6 +179,7 @@ function updateSeatFields() {
     field("Hàng", "row", seat.row, { maxLength: 30 }),
     field("Số ghế", "number", seat.number, { maxLength: 30 }),
     field("Hạng vé", "tier", seat.tier, { control: "select" }),
+    field("Có lối đi sau ghế này", "break_after", seat.break_after, { type: "checkbox" }),
     field("Vị trí ngang (0–1)", "x", seat.x, { type: "number", min: 0, max: 1, step: "any" }),
     field("Vị trí dọc (0–1)", "y", seat.y, { type: "number", min: 0, max: 1, step: "any" }));
   fillTiers(seatFields.querySelector("select"), seat.tier);
@@ -194,7 +195,7 @@ function updateSeat(event) {
     entry.value = seat[key];
     return;
   }
-  seat[key] = entry.type === "number" ? entry.valueAsNumber : entry.value.trim();
+  seat[key] = entry.type === "checkbox" ? entry.checked : entry.type === "number" ? entry.valueAsNumber : entry.value.trim();
   seatSelect.selectedOptions[0].textContent = seatLabel(seat);
   const marker = map.querySelector('[data-id="' + seat.id + '"]');
   if (marker) marker.replaceWith(makeMarker(seat));
@@ -373,6 +374,32 @@ document.querySelector("#delete-seat").addEventListener("click", () => {
   seats.delete(selected);
   reviewed.checked = false;
   renderSeats();
+});
+document.querySelector("#bulk-seats").addEventListener("click", () => {
+  if (!validSeatDefaults()) return;
+  const area = document.querySelector("#map-section").value.trim();
+  const rowName = document.querySelector("#bulk-row").value.trim();
+  const start = document.querySelector("#bulk-start");
+  if (!start.reportValidity() || !Number.isInteger(start.valueAsNumber)) return;
+  const rows = new Map();
+  for (const seat of seats.values()) {
+    if (seat.section !== area || (rowName && seat.row !== rowName)) continue;
+    if (!rows.has(seat.row)) rows.set(seat.row, []);
+    rows.get(seat.row).push(seat);
+  }
+  if (!rows.size) return status("Không tìm thấy ghế thuộc khu hoặc hàng vừa nhập.", true);
+  let count = 0;
+  for (const row of rows.values()) {
+    row.sort((first, second) => first.x - second.x);
+    row.forEach((seat, index) => {
+      seat.number = String(start.valueAsNumber + index);
+      seat.tier = mapTier.value;
+      count += 1;
+    });
+  }
+  reviewed.checked = false;
+  renderSeats();
+  status("Đã đánh số và gán hạng " + count + " ghế.");
 });
 seatSelect.addEventListener("change", () => { selected = seatSelect.value; renderSeats(); });
 seatFields.addEventListener("change", updateSeat);

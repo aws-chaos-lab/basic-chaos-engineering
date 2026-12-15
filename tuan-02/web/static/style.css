@@ -168,3 +168,38 @@ main > form { margin-top: 1rem; }
   .nav-link { padding: .45rem; }
   .admin-grid { grid-template-columns: 1fr; }
 }
+
+/* Sessions, passes and operational views */
+.search { flex-wrap: wrap; }
+.search .search-date > input { margin-top: 0; }
+.search .search-date input { width: 10rem; }
+.search .checkbox input { width: auto; }
+.show-picker h2 { font-size: 1.25rem; }
+.show-picker .filters a { border-radius: .55rem; }
+.show-picker small { display: block; margin-top: .2rem; }
+.seat[data-state="blocked"] { background: #6a384e; }
+.seat-suggest { margin: .9rem 0 0; }
+.seat-suggest input { width: 4.5rem; }
+fieldset { border: 1px solid var(--line); border-radius: .55rem; padding: .85rem; margin: .4rem 0; min-width: 0; }
+legend { color: var(--accent); font-weight: 700; }
+#demo-payment select { margin-top: .35rem; }
+.ops-layout { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.offer-row { margin-top: .65rem; }
+.ops-stats { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: .8rem; }
+.ops-stats p { padding: .65rem .85rem; background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; }
+.ops-stats strong { color: var(--accent); }
+.block-seat-grid, .issued-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.block-seat-grid { max-height: 17rem; overflow: auto; }
+.issued-ticket { border: 1px solid var(--line); border-radius: .65rem; padding: .85rem; break-inside: avoid; }
+.issued-ticket img { display: block; margin-block: .75rem; max-width: 100%; height: auto; }
+.issued-ticket code { overflow-wrap: anywhere; font-size: .8rem; }
+#scan-camera { width: 100%; max-height: 24rem; margin-top: 1rem; border-radius: .65rem; }
+@media (max-width: 52rem) {
+  .ops-layout { grid-template-columns: 1fr; }
+}
+@media print {
+  :root { color-scheme: light; color: #111; background: white; --muted: #222; --accent: #111; --line: #aaa; --surface: white; }
+  .site-header, .site-footer, .no-print, .skip { display: none !important; }
+  main { padding: 0; }
+  .ticket-code, .pill { background: white; color: #111; }
+}

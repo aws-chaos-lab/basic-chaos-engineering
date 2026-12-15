@@ -6,16 +6,27 @@
   <div>
     <span class="eyebrow">{{ event.category }}</span>
     <h1>{{ event.name }}</h1>
-    <p>{{ event.event_date.strftime('%d/%m/%Y') }} · {{ event.event_time.strftime('%H:%M') }} · {{ event.venue }}</p>
+    <p>{{ show.starts_at|local_date }} · {{ event.venue }}</p>
   </div>
 </section>
 <p class="event-description">{{ event.description }}</p>
-{% if event.status == 'closed' %}
-  <p class="empty">Sự kiện đã đóng đặt vé.</p>
+<section class="show-picker" aria-labelledby="show-title">
+  <h2 id="show-title">Suất diễn</h2>
+  <div class="filters">
+    {% for item in shows %}
+      <a href="{{ url_for('event_detail', event_id=event.id, session=item.id) }}" {{ 'aria-current=page' if item.id == show.id }}>
+        <strong>{{ item.label }}</strong> · {{ item.starts_at|local_date }}
+        <small>{{ 'Đã đóng' if event.status == 'closed' or item.sales_state == 'closed' else 'Chưa mở bán' if item.sales_state == 'upcoming' else 'Hết vé' if item.sold_out else 'Còn vé' }}</small>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% if not booking_open %}
+  <p class="empty">{{ 'Suất này chưa mở bán.' if show.sales_state == 'upcoming' and event.status == 'published' else 'Suất này đã đóng đặt vé.' }}</p>
 {% else %}
   <div class="booking-layout" id="booking"
-       data-hold="{{ url_for('hold', event_id=event.id) }}"
-       data-availability="{{ url_for('availability', event_id=event.id) }}"
+       data-hold="{{ url_for('hold', event_id=event.id, session=show.id) }}"
+       data-availability="{{ url_for('availability', event_id=event.id, session=show.id) }}"
        data-mode="{{ event.booking_mode }}">
     <section class="panel selection" aria-labelledby="selection-title">
       <h2 id="selection-title">{{ 'Chọn vị trí' if event.booking_mode == 'seating' else 'Chọn hạng vé' }}</h2>
@@ -35,7 +46,12 @@
             <img src="{{ url_for('seat_image', event_id=event.id) }}" alt="Sơ đồ mặt bằng và sân khấu">
           </div>
         </div>
-        <div class="legend" aria-label="Chú thích trạng thái ghế"><span>○ Còn trống</span><span>✓ Đang chọn</span><span>– Đang giữ</span><span>× Đã đặt</span></div>
+        <div class="legend" aria-label="Chú thích trạng thái ghế"><span>○ Còn trống</span><span>✓ Đang chọn</span><span>– Đang giữ</span><span>× Đã đặt</span><span>⊘ Đã chặn</span></div>
+        <div class="toolbar seat-suggest">
+          <label for="group-size">Ghế liền nhau</label>
+          <input id="group-size" type="number" min="2" max="8" value="2">
+          <button class="button secondary" type="button" id="suggest-seats">Gợi ý ghế</button>
+        </div>
         <details class="seat-alternative">
           <summary>Chọn bằng danh sách ghế</summary>
           <label for="seat-list">Ghế còn trống</label>
@@ -57,10 +73,10 @@
       <h2 id="order-title">Đơn đặt vé</h2>
       <p id="selection-empty">Chọn vé để xem tạm tính.</p>
       <ul class="order-items" id="order-items"></ul>
-      <div class="total"><span>Tổng cộng</span><strong id="order-total">0 đ</strong></div>
+      <div class="total"><span>Tổng cộng</span><strong id="order-total" aria-live="polite">0 đ</strong></div>
       <button class="button wide" id="start-hold" type="button" disabled>Tiếp tục <span aria-hidden="true">→</span></button>
       <p class="notice" id="booking-error" role="alert" hidden></p>
-      <form action="{{ url_for('register', event_id=event.id) }}" method="post" id="checkout" hidden>
+      <form action="{{ url_for('register', event_id=event.id, session=show.id) }}" method="post" id="checkout" hidden>
         <p class="timer">Giữ vé còn <strong id="countdown"></strong></p>
         <input type="hidden" name="request_token">
         <label for="name">Họ và tên</label>
@@ -78,6 +94,14 @@
           <input id="answer-{{ question.id }}" name="answer_{{ question.id }}" maxlength="300" {{ 'required' if question.required }}>
           {% endif %}
         {% endfor %}
+        <fieldset id="demo-payment" hidden>
+          <legend>Thanh toán mô phỏng</legend>
+          <label for="payment-result">Kết quả mô phỏng</label>
+          <select id="payment-result" name="payment_result">
+            <option value="success">Thành công</option>
+            <option value="fail">Thất bại</option>
+          </select>
+        </fieldset>
         <p class="details">Dùng tên và email mẫu cho bản demo.</p>
         <button class="button wide" type="submit">Xác nhận đặt vé</button>
         <button class="button secondary wide" id="edit-selection" type="button">Chọn lại</button>
@@ -88,4 +112,4 @@
   <script type="application/json" id="booking-data">{{ {'configs': configs, 'inventory': current}|tojson }}</script>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if event.status == 'published' %}<script src="{{ url_for('static', filename='booking.js') }}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if booking_open %}<script src="{{ url_for('static', filename='booking.js') }}" defer></script>{% endif %}{% endblock %}

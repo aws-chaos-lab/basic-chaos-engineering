@@ -3,6 +3,7 @@
 {% block content %}
 <div class="section-head">
   <h1>Quản trị sự kiện</h1>
+  <a class="button secondary" href="{{ url_for('admin.scanner') }}">Soát vé</a>
   <form method="post" action="{{ url_for('admin.create') }}">
     <input type="hidden" name="csrf" value="{{ session.csrf }}">
     <button class="button" type="submit">Tạo sự kiện</button>

@@ -1,3 +1,4 @@
+import io
 import logging
 import os
 import re
@@ -6,6 +7,7 @@ import socket
 import time
 import uuid
 from pathlib import Path
+from datetime import date
 
 import click
 import psycopg
@@ -14,8 +16,10 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from admin import admin
+from operations import register_operations
 from booking import BookingError, CATEGORIES, DEFAULT_SETTINGS, clean_token, collect_answers, inventory, settings, summarize
 from seatmap import sample_map, sample_seats
+from sessions import LOCAL_TIME, display_date, form_date, list_sessions, selected_session, session_event
 
 
 app = Flask(__name__)
@@ -23,9 +27,13 @@ app.config.update(
     MAX_CONTENT_LENGTH=16 * 1024,
     SECRET_KEY=os.environ.get("TICKETS_SECRET_KEY"),
     ADMIN_PASSWORD=os.environ.get("TICKETS_ADMIN_PASSWORD"),
+    CHECKIN_PASSWORD=os.environ.get("TICKETS_CHECKIN_PASSWORD"),
     SESSION_COOKIE_SAMESITE="Strict",
 )
+register_operations(admin)
 app.register_blueprint(admin)
+app.add_template_filter(display_date, "local_date")
+app.add_template_filter(form_date, "form_date")
 app.logger.setLevel(logging.INFO)
 INSTANCE = socket.gethostname()
 TICKET_CODE = re.compile(r"[A-F0-9]{20}")
@@ -57,7 +65,7 @@ def connect():
 
 
 def event_from(connection, event_id, lock=False, internal=False):
-    suffix = " FOR UPDATE" if lock else ""
+    suffix = " FOR SHARE" if lock == "share" else " FOR UPDATE" if lock else ""
     event = connection.execute(
         f"SELECT {EVENT_FIELDS}, map_png IS NOT NULL AS has_map FROM events WHERE id = %s{suffix}",
         (event_id,),
@@ -117,6 +125,13 @@ def init_db():
                  "Thể thao", "quantity", Jsonb(sport), "sport", None),
             ],
         )
+        connection.execute(Path(__file__).with_name("migration_v3.sql").read_text(encoding="utf-8"))
+        connection.execute(
+            """INSERT INTO event_sessions (event_id, label, starts_at)
+               SELECT 10, 'Suất tối thứ hai', starts_at + interval '1 day'
+               FROM event_sessions WHERE event_id = 10 AND is_default
+               AND NOT EXISTS (SELECT 1 FROM event_sessions WHERE event_id = 10 AND NOT is_default)"""
+        )
     click.echo("Database schema and demo events are ready.")
 
 
@@ -147,7 +162,7 @@ def unavailable(error):
     message = "Cơ sở dữ liệu đang gián đoạn. Hãy thử lại sau ít phút."
     if request.endpoint == "db_probe":
         return jsonify(status="unavailable", instance=INSTANCE), 503
-    if request.endpoint in {"hold", "release", "availability", "register", "admin.detect"}:
+    if request.endpoint in {"hold", "release", "availability", "register", "admin.detect", "admin.check_in"}:
         return jsonify(error=message), 503
     return render_template("message.html", heading="Tạm thời chưa kết nối được", message=message), 503
 
@@ -187,6 +202,11 @@ def index():
     category = request.args.get("category", "")
     if category not in CATEGORIES:
         category = ""
+    try:
+        event_date = date.fromisoformat(request.args.get("date", ""))
+    except ValueError:
+        event_date = None
+    only_open = request.args.get("available") == "1"
     with connect() as connection:
         events = connection.execute(
             f"""SELECT {EVENT_FIELDS} FROM events WHERE status <> 'draft'
@@ -195,22 +215,50 @@ def index():
                 ORDER BY event_date, event_time, id""",
             (query, query, category, category),
         ).fetchall()
+        visible = []
         for event in events:
-            current = inventory(connection, event)
-            configs = settings(event)
-            event["min_price"] = min(tier["price"] for tier in configs["tiers"])
-            event["remaining"] = (sum(current["quantities"].values()) if event["booking_mode"] == "quantity"
-                                  else len(configs["seats"]) - len(current["taken"]))
-    featured = next((event for event in events if event["id"] == 10), None) if not query and not category else None
-    return render_template("index.html", events=events, featured=featured, categories=CATEGORIES, query=query, category=category)
+            options = []
+            for show in list_sessions(connection, event["id"]):
+                if event_date and show["starts_at"].astimezone(LOCAL_TIME).date() != event_date:
+                    continue
+                configured = session_event(event, show)
+                current = inventory(connection, configured, show)
+                configs = settings(configured)
+                remaining = (sum(current["quantities"].values()) if event["booking_mode"] == "quantity"
+                             else len(configs["seats"]) - len(current["taken"]))
+                options.append((show, configured["status"] == "published", remaining,
+                                min(tier["price"] for tier in configs["tiers"])))
+            active = [option for option in options if option[1] and option[2] > 0]
+            if not options or (only_open and not active):
+                continue
+            primary = (active or options)[0][0]
+            event.update(min_price=min(option[3] for option in active or options),
+                         available=bool(active), remaining=sum(option[2] for option in options if option[1]),
+                         session_state=primary["sales_state"], show_at=primary["starts_at"], session_id=primary["id"])
+            visible.append(event)
+    featured = next((event for event in visible if event["id"] == 10 and event["available"]), None)
+    if query or category or event_date or only_open:
+        featured = None
+    return render_template("index.html", events=visible, featured=featured, categories=CATEGORIES, query=query,
+                           category=category, filter_date=event_date.isoformat() if event_date else "",
+                           only_open=only_open)
 
 
 @app.get("/events/<int:event_id>")
 def event_detail(event_id):
     with connect() as connection:
         event = event_from(connection, event_id)
-        current = inventory(connection, event)
-    return render_template("event.html", event=event, configs=settings(event), current=current)
+        show = selected_session(connection, event_id)
+        shows = list_sessions(connection, event_id)
+        configured = session_event(event, show)
+        current = inventory(connection, configured, show)
+        for option in shows:
+            info = inventory(connection, session_event(event, option), option)
+            remaining = (sum(info["quantities"].values()) if event["booking_mode"] == "quantity"
+                         else len(settings(event)["seats"]) - len(info["taken"]))
+            option["sold_out"] = remaining == 0
+    return render_template("event.html", event=event, configs=settings(configured), current=current,
+                           show=show, shows=shows, booking_open=configured["status"] == "published")
 
 
 @app.get("/events/<int:event_id>/map.png")
@@ -228,7 +276,8 @@ def seat_image(event_id):
 def availability(event_id):
     with connect() as connection:
         event = event_from(connection, event_id)
-        return jsonify(inventory(connection, event))
+        show = selected_session(connection, event_id)
+        return jsonify(inventory(connection, session_event(event, show), show))
 
 
 @app.post("/events/<int:event_id>/holds")
@@ -239,29 +288,30 @@ def hold(event_id):
     token = clean_token(data.get("token"))
     selection = data.get("selection")
     with connect() as connection:
-        event = event_from(connection, event_id, lock=True)
+        event = event_from(connection, event_id, lock="share")
+        show = selected_session(connection, event_id, lock=True)
         previous = connection.execute(
             """SELECT *, expires_at > clock_timestamp() AS active
                FROM booking_holds WHERE token = %s""",
             (token,),
         ).fetchone()
         if previous is not None:
-            # Normalize equivalent selections before comparing a retry.
             if isinstance(selection, dict) and isinstance(selection.get("seats"), list):
                 if all(isinstance(seat, str) for seat in selection["seats"]):
                     selection = dict(selection, seats=sorted(selection["seats"]))
-            if (previous["event_id"] != event_id or previous["selection"] != selection
+            if (previous["session_id"] != show["id"] or previous["selection"] != selection
                     or previous["confirmed"] or not previous["active"]):
                 raise BookingError("Lượt giữ vé đã hết hạn hoặc đã được sử dụng.", 409)
             return hold_response(previous)
-        if event["status"] != "published":
-            raise BookingError("Sự kiện đã đóng đặt vé.", 409)
-        selection, items, total = summarize(event, selection, inventory(connection, event))
+        configured = session_event(event, show)
+        if configured["status"] != "published":
+            raise BookingError("Suất này hiện chưa nhận đặt vé.", 409)
+        selection, items, total = summarize(configured, selection, inventory(connection, configured, show))
         result = connection.execute(
-            """INSERT INTO booking_holds (token, event_id, selection, items, total, expires_at)
-               VALUES (%s, %s, %s, %s, %s, clock_timestamp() + interval '5 minutes')
+            """INSERT INTO booking_holds (token, event_id, session_id, selection, items, total, expires_at)
+               VALUES (%s, %s, %s, %s, %s, %s, LEAST(clock_timestamp() + interval '5 minutes', %s))
                ON CONFLICT (token) DO NOTHING RETURNING *""",
-            (token, event_id, Jsonb(selection), Jsonb(items), total),
+            (token, event_id, show["id"], Jsonb(selection), Jsonb(items), total, show["starts_at"]),
         ).fetchone()
         if result is None:
             raise BookingError("Mã yêu cầu đã được sử dụng.", 409)
@@ -277,11 +327,12 @@ def hold_response(row):
 def release(event_id, token):
     token = clean_token(token)
     with connect() as connection:
-        event_from(connection, event_id, lock=True)
+        event_from(connection, event_id)
+        show = selected_session(connection, event_id, lock=True)
         connection.execute(
             """UPDATE booking_holds SET expires_at = LEAST(expires_at, clock_timestamp())
-               WHERE token = %s AND event_id = %s AND NOT confirmed""",
-            (token, event_id),
+               WHERE token = %s AND session_id = %s AND NOT confirmed""",
+            (token, show["id"]),
         )
     return "", 204
 
@@ -295,33 +346,48 @@ def register(event_id):
     if not (0 < len(name) <= 100 and len(email) <= 254 and EMAIL.fullmatch(email)) or "\x00" in name + email:
         raise BookingError("Nhập họ tên và email hợp lệ.")
     with connect() as connection:
-        event = event_from(connection, event_id, lock=True)
+        event = event_from(connection, event_id, lock="share")
+        show = selected_session(connection, event_id, lock=True)
         previous = connection.execute(
-            """SELECT code, event_id, attendee_name, email, answers FROM registrations
+            """SELECT code, session_id, attendee_name, email, answers FROM registrations
                WHERE request_id = %s""",
             (token,),
         ).fetchone()
         answers = collect_answers(form, event)
         if previous is not None:
-            if (previous["event_id"], previous["attendee_name"], previous["email"], previous["answers"]) != (
-                    event_id, name, email, answers):
+            if (previous["session_id"], previous["attendee_name"], previous["email"], previous["answers"]) != (
+                    show["id"], name, email, answers):
                 raise BookingError("Biểu mẫu đã được dùng cho một đơn khác.", 409)
             code = previous["code"]
         else:
             reserved = connection.execute(
-                """UPDATE booking_holds SET confirmed = true
-                   WHERE token = %s AND event_id = %s AND NOT confirmed
-                     AND expires_at > clock_timestamp()
-                   RETURNING items, total""",
-                (token, event_id),
+                """SELECT items, total FROM booking_holds
+                   WHERE token = %s AND session_id = %s AND NOT confirmed AND expires_at > clock_timestamp()""",
+                (token, show["id"]),
             ).fetchone()
             if reserved is None:
                 raise BookingError("Lượt giữ vé đã hết hạn. Hãy chọn vé lại.", 409)
+            method = "free"
+            if reserved["total"]:
+                outcome = form.get("payment_result")
+                if outcome == "fail":
+                    raise BookingError("Thanh toán mô phỏng thất bại. Bạn có thể thử lại trong thời gian giữ vé.", 402)
+                if outcome != "success":
+                    raise BookingError("Chọn kết quả thanh toán mô phỏng.")
+                method = "simulated"
+            connection.execute("UPDATE booking_holds SET confirmed = true WHERE token = %s", (token,))
             code = secrets.token_hex(10).upper()
             connection.execute(
-                """INSERT INTO registrations (request_id, code, event_id, attendee_name, email, items, total, answers)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (token, code, event_id, name, email, Jsonb(reserved["items"]), reserved["total"], Jsonb(answers)),
+                """INSERT INTO registrations (request_id, code, event_id, session_id, attendee_name, email,
+                           items, total, answers, session_label, session_start, event_name, event_venue, payment_method)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (token, code, event_id, show["id"], name, email, Jsonb(reserved["items"]), reserved["total"],
+                 Jsonb(answers), show["label"], show["starts_at"], event["name"], event["venue"], method),
+            )
+            tickets = [(item["name"], item.get("location")) for item in reserved["items"] for _ in range(item["quantity"])]
+            connection.cursor().executemany(
+                "INSERT INTO issued_tickets (registration_id, position, tier_name, seat_location) VALUES (%s, %s, %s, %s)",
+                [(token, position, tier_name, location) for position, (tier_name, location) in enumerate(tickets, 1)],
             )
     target = url_for("confirmation", code=code)
     if request.accept_mimetypes.best == "application/json":
@@ -345,11 +411,35 @@ def confirmation(code):
         abort(404)
     with connect() as connection:
         ticket = connection.execute(
-            """SELECT r.code, r.items, r.total, e.name, e.event_date, e.event_time, e.venue
-               FROM registrations AS r JOIN events AS e ON e.id = r.event_id
-               WHERE r.code = %s""",
+            """SELECT request_id, code, items, total, event_name AS name, event_venue AS venue,
+                      session_label, session_start, cancelled_at, payment_method
+               FROM registrations WHERE code = %s""",
             (code,),
         ).fetchone()
+        issued = connection.execute(
+            """SELECT position, secret, tier_name, seat_location, checked_in_at FROM issued_tickets
+               WHERE registration_id = %s ORDER BY position""",
+            (ticket["request_id"],),
+        ).fetchall() if ticket else []
     if ticket is None:
         return render_template("lookup.html", error="Không tìm thấy vé có mã này."), 404
-    return render_template("ticket.html", ticket=ticket)
+    return render_template("ticket.html", ticket=ticket, issued=issued)
+
+
+@app.get("/confirmation/<code>/tickets/<int:position>.png")
+def ticket_qr(code, position):
+    import qrcode
+
+    if not TICKET_CODE.fullmatch(code) or not 1 <= position <= 10000:
+        abort(404)
+    with connect() as connection:
+        ticket = connection.execute(
+            """SELECT t.secret FROM issued_tickets AS t JOIN registrations AS r ON r.request_id = t.registration_id
+               WHERE r.code = %s AND t.position = %s AND r.cancelled_at IS NULL""",
+            (code, position),
+        ).fetchone()
+    if ticket is None:
+        abort(404)
+    png = io.BytesIO()
+    qrcode.make(str(ticket["secret"]), box_size=5).save(png, format="PNG")
+    return app.response_class(png.getvalue(), mimetype="image/png")

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Soát vé · Végo{% endblock %}
+{% block content %}
+{% if session.role == 'organizer' %}<a class="back" href="{{ url_for('admin.dashboard') }}">← Quản trị sự kiện</a>{% endif %}
+<section class="panel narrow">
+  <h1>Soát vé vào cửa</h1>
+  <form action="{{ url_for('admin.check_in') }}" method="post" id="scanner">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label for="show">Suất đang soát</label>
+    <select id="show" name="show" required>
+      <option value="">Chọn suất</option>
+      {% for show in shows %}
+      <option value="{{ show.id }}" {{ 'selected' if request.args.get('show') == show.id|string }}>
+        {{ show.name }} · {{ show.label }} · {{ show.starts_at|local_date }}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="scan-ticket">Mã trên từng vé</label>
+    <input id="scan-ticket" name="ticket" required autocomplete="off" maxlength="36" placeholder="Nhập mã hoặc dùng máy quét">
+    <div class="toolbar">
+      <button class="button" type="submit" disabled>Soát vé</button>
+      <button class="button secondary" id="use-camera" type="button" disabled>Bật camera</button>
+    </div>
+  </form>
+  <video id="scan-camera" playsinline muted hidden></video>
+  <p class="notice" id="scan-result" role="status" hidden></p>
+  <noscript><p>Bật JavaScript để soát vé tại màn hình này.</p></noscript>
+</section>
+<form method="post" action="{{ url_for('admin.logout') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button class="button secondary" type="submit">Đăng xuất</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/jsQR.js') }}" defer></script>
+<script src="{{ url_for('static', filename='scanner.js') }}" defer></script>
+{% endblock %}

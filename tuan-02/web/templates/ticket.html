@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Xác nhận vé · Végo{% endblock %}
+{% block title %}Đơn đặt vé · Végo{% endblock %}
 {% block content %}
-<section class="panel ticket">
-  <div class="success-mark" aria-hidden="true">✓</div>
-  <h1>Đặt vé thành công</h1>
+<section class="panel ticket printable">
+  {% if not ticket.cancelled_at %}<div class="success-mark" aria-hidden="true">✓</div>{% endif %}
+  <h1>{{ 'Đơn đã hủy' if ticket.cancelled_at else 'Đặt vé thành công' }}</h1>
   <h2>{{ ticket.name }}</h2>
-  <p class="details">{{ ticket.event_date.strftime('%d/%m/%Y') }} · {{ ticket.event_time.strftime('%H:%M') }} · {{ ticket.venue }}</p>
+  <p class="details">{{ ticket.session_label }} · {{ ticket.session_start|local_date }} · {{ ticket.venue }}</p>
   {% if ticket["items"] %}
   <ul class="order-items">
     {% for item in ticket["items"] %}
@@ -14,8 +14,25 @@
   </ul>
   <div class="total"><span>Tổng cộng</span><strong>{{ ticket.total|vnd }}</strong></div>
   {% endif %}
-  <div class="ticket-code"><span>Mã tra cứu</span><code>{{ ticket.code }}</code></div>
-  <p>Lưu mã này để tra cứu vé sau.</p>
-  <a class="button" href="{{ url_for('index') }}">Về danh sách sự kiện</a>
+  <div class="ticket-code"><span>Mã tra cứu đơn</span><code>{{ ticket.code }}</code></div>
+  {% if ticket.cancelled_at %}
+  <p>Đã hủy lúc {{ ticket.cancelled_at|local_date }}.</p>
+  {% else %}
+  <h2>Vé vào cửa</h2>
+  <div class="issued-grid">
+    {% for pass in issued %}
+    <section class="issued-ticket">
+      <h3>Vé {{ pass.position }} · {{ pass.tier_name }}</h3>
+      {% if pass.seat_location %}<p>{{ pass.seat_location }}</p>{% endif %}
+      {% if pass.checked_in_at %}<p class="pill">Đã check-in · {{ pass.checked_in_at|local_date }}</p>{% endif %}
+      <img width="165" height="165" src="{{ url_for('ticket_qr', code=ticket.code, position=pass.position) }}" alt="QR vào cửa của vé {{ pass.position }}">
+      <code>{{ pass.secret }}</code>
+    </section>
+    {% endfor %}
+  </div>
+  <p>Lưu mã tra cứu đơn và xuất trình từng vé tại cửa.</p>
+  <button class="button secondary no-print" type="button" onclick="window.print()">In hoặc lưu PDF</button>
+  {% endif %}
+  <a class="button no-print" href="{{ url_for('index') }}">Về danh sách sự kiện</a>
 </section>
 {% endblock %}

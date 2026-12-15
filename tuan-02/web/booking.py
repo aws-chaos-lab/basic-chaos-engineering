@@ -28,20 +28,20 @@ def clean_token(value):
         raise BookingError("Mã yêu cầu không hợp lệ.") from None
 
 
-def inventory(connection, event):
+def inventory(connection, event, session):
     reserved = connection.execute(
         """SELECT items, confirmed FROM booking_holds
-           WHERE event_id = %s AND (confirmed OR expires_at > clock_timestamp())""",
-        (event["id"],),
+           WHERE session_id = %s AND (confirmed OR expires_at > clock_timestamp())""",
+        (session["id"],),
     ).fetchall()
     held = set()
     booked = set()
     quantities = Counter()
-    if event["id"] in (1, 2, 3):
-        quantities["standard"] = connection.execute(
-            "SELECT count(*) AS count FROM registrations WHERE event_id = %s AND items = '[]'::jsonb",
-            (event["id"],),
-        ).fetchone()["count"]
+    quantities["standard"] = connection.execute(
+        """SELECT count(*) AS count FROM registrations
+           WHERE session_id = %s AND items = '[]'::jsonb AND cancelled_at IS NULL""",
+        (session["id"],),
+    ).fetchone()["count"]
     for hold in reserved:
         for item in hold["items"]:
             if item.get("seat_id"):
@@ -50,15 +50,18 @@ def inventory(connection, event):
                 quantities[item["tier_id"]] += item["quantity"]
 
     current = settings(event)
+    blocked = set(session["blocked_seats"]) & {seat["id"] for seat in current["seats"]}
     return {
         "status": event["status"],
         "quantities": {
             tier["id"]: max(0, tier["capacity"] - quantities[tier["id"]])
             for tier in current["tiers"]
         } if event["booking_mode"] == "quantity" else {},
-        "taken": sorted(held | booked),
+        "taken": sorted(held | booked | blocked),
         "held": sorted(held),
         "booked": sorted(booked),
+        "blocked": sorted(blocked),
+        "allocated": dict(quantities),
     }
 
 

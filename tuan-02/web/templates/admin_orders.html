@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Đơn của suất · Végo{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin.edit_show', event_id=event.id, show_id=show.id) }}">← {{ event.name }}</a>
+<div class="section-head">
+  <h1>Đơn · {{ show.label }}</h1>
+  <div class="toolbar">
+    <a class="button secondary" href="{{ url_for('admin.scanner', show=show.id) }}">Soát vé</a>
+    <a class="button secondary" href="{{ url_for('admin.export_orders', show_id=show.id) }}">Xuất CSV</a>
+  </div>
+</div>
+<p>{{ show.starts_at|local_date }}</p>
+<div class="ops-stats"><p><strong>{{ totals.orders }}</strong> đơn còn hiệu lực</p><p><strong>{{ totals.issued }}</strong> vé đã phát</p><p><strong>{{ totals.attended }}</strong> vé đã check-in</p></div>
+<section class="panel">
+  <form class="search" method="get"><label class="sr-only" for="order-q">Mã đơn, tên hoặc email</label>
+    <input name="q" id="order-q" value="{{ query }}" maxlength="100" placeholder="Mã đơn, tên hoặc email">
+    <button class="button" type="submit">Tìm đơn</button>
+  </form>
+  <ul class="admin-events">
+    {% for order in orders %}
+    <li><div><a href="{{ url_for('admin.order_detail', code=order.code) }}">{{ order.attendee_name }} · {{ order.code }}</a>
+      <p>{{ order.tickets }} vé · {{ order.attended }} đã check-in · {{ order.total|vnd }}</p></div>
+      <span class="pill">{{ 'Đã hủy' if order.cancelled_at else 'Đã xác nhận' }}</span></li>
+    {% else %}<li>Chưa tìm thấy đơn phù hợp.</li>{% endfor %}
+  </ul>
+  {% if orders|length == 100 %}<p class="details">Đang hiển thị 100 đơn gần nhất. File CSV chứa toàn bộ suất.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Chi tiết đơn · Végo{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('admin.orders', show_id=show.id) }}">← Danh sách đơn của suất</a>
+<section class="panel">
+  <div class="section-head"><h1>{{ order.event_name }}</h1><span class="pill">{{ 'Đã hủy' if order.cancelled_at else 'Đã xác nhận' }}</span></div>
+  <p>{{ order.session_label }} · {{ order.session_start|local_date }}</p>
+  <p>{{ order.attendee_name }} · {{ order.email }}</p>
+  <p>Mã đơn <code>{{ order.code }}</code> · {{ order.total|vnd }}</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <ul class="order-items">
+    {% for pass in tickets %}
+      <li><span>Vé {{ pass.position }} · {{ pass.tier_name }}{{ ' · ' ~ pass.seat_location if pass.seat_location }}</span>
+      <strong>{{ 'Đã hủy' if order.cancelled_at else 'Đã check-in' if pass.checked_in_at else 'Chưa check-in' }}</strong></li>
+    {% endfor %}
+  </ul>
+  {% if order.answers %}
+  <details><summary>Câu trả lời đăng ký</summary><dl>
+    {% for label, answer in answer_rows %}<dt>{{ label }}</dt><dd>{{ answer }}</dd>{% endfor %}
+  </dl></details>
+  {% endif %}
+  {% if can_cancel %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label class="checkbox"><input type="checkbox" name="confirm_cancel" value="yes" required> Xác nhận hủy toàn bộ vé và trả chỗ</label>
+    <button class="button secondary" type="submit">Hủy đơn</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
