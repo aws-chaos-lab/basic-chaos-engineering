@@ -1,6 +1,6 @@
-# Végo trên AWS Learner Lab
+# Végo v3 trên AWS Learner Lab
 
-[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Script EC2 user data](user-data.sh) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
+[Ứng dụng Flask](web/app.py) · [Schema PostgreSQL](web/schema.sql) · [Migration v3](web/migration_v3.sql) · [Script EC2 user data](user-data.sh) · [Hạ tầng tuần 1](../tuan-01/tai-lieu/TRIEN-KHAI.md)
 
 ## 1. Chuẩn bị mạng, RDS và mật khẩu
 
@@ -11,14 +11,14 @@
 
 ## 2. Đóng gói và tải mã lên S3
 
-Dùng [gói web.tar.gz](web.tar.gz) có sẵn. Nếu đã sửa mã nguồn, đóng gói lại từ thư mục `tuan-02` bằng PowerShell:
+Dùng [gói web-v3.tar.gz](web-v3.tar.gz) có sẵn. Nếu đã sửa mã nguồn, đóng gói lại từ thư mục `tuan-02` bằng PowerShell:
 
 ```powershell
-tar -czf web.tar.gz -C web app.py admin.py booking.py seatmap.py schema.sql requirements.txt templates static
-tar -tf web.tar.gz
+tar -czf web-v3.tar.gz -C web app.py admin.py booking.py operations.py seatmap.py sessions.py schema.sql migration_v3.sql requirements.txt templates static
+tar -tf web-v3.tar.gz
 ```
 
-Tạo hoặc dùng bucket cùng tài khoản và Region, giữ **Block Public Access**, gắn tag và upload `web.tar.gz` vào key `event-tickets/v2/web.tar.gz`. Bucket phải cho phép `LabInstanceProfile` đọc đối tượng qua quyền AWS có sẵn. Giữ đối tượng và tham số trong suốt phiên thử để EC2 thay thế có thể tự boot. Khi triển khai bản mới, dùng key mới và cập nhật phiên bản Launch Template.
+Tạo hoặc dùng bucket cùng tài khoản và Region, giữ **Block Public Access**, gắn tag và upload `web-v3.tar.gz` vào key `event-tickets/v3/web.tar.gz`. Bucket phải cho phép `LabInstanceProfile` đọc đối tượng qua quyền AWS có sẵn. Giữ đối tượng và tham số trong suốt phiên thử để EC2 thay thế có thể tự boot. Khi triển khai bản mới, dùng key mới và cập nhật phiên bản Launch Template.
 
 ## 3. Tạo Target Group, ALB và Auto Scaling Group
 
@@ -45,7 +45,9 @@ systemd-run --wait --pipe --collect \
   /opt/event-tickets/.venv/bin/flask --app app init-db
 ```
 
-Lệnh tạo hoặc nâng cấp bảng và khởi tạo sáu sự kiện mẫu. Chạy lại tuần tự nếu cần. Schema và seed có thể áp dụng lại, vé cũ vẫn tra cứu được. Khi nâng cấp app cũ, chạy `init-db` từ gói mới trước khi mở lưu lượng đặt vé cho bản mới. App trên cả hai EC2 dùng chung RDS. EC2 thay thế chỉ cần cài app và kết nối vào DB đã khởi tạo.
+Lệnh tạo hoặc nâng cấp bảng và khởi tạo sáu sự kiện mẫu. **Đêm nhạc Tần Số** có hai suất để thử cùng vị trí ghế. Schema và seed có thể áp dụng lại. Migration v3 gắn mỗi sự kiện cũ với một suất chính, giữ mã tra cứu và phát mã soát riêng cho từng vé cũ. App trên cả hai EC2 dùng chung RDS. EC2 thay thế chỉ cần cài app và kết nối vào DB đã khởi tạo.
+
+Khi nâng từ v2, lưu phiên bản Launch Template và chụp snapshot RDS trước. Dừng nhận lưu lượng đặt vé của v2, để các lượt giữ 5 phút hết hạn, rồi chạy `init-db` bằng gói v3 trước khi đưa target v3 vào listener. Kiểm tra vé cũ và một đơn v3 trước khi mở lại. Nếu cần quay về v2, dùng Launch Template v2 và DB từ snapshot trước nâng cấp. Giữ DB v3 riêng để đối chiếu những đơn phát sinh sau khi mở lại.
 
 ## 5. Kiểm tra và lưu minh chứng
 
@@ -56,7 +58,8 @@ curl.exe -i "$week2Alb/db"
 ```
 
 - Trước khi khởi tạo dữ liệu, `/health` có thể trả 200 trong khi `/db` trả 503. Sau khi khởi tạo, kiểm tra cả hai trả 200. Dùng header `X-App-Instance` để xác định máy phục vụ request.
-- Mở DNS của ALB trong trình duyệt. Dùng tên và email giả để đặt một vé **Saigon Courtside** theo số lượng và một ghế **Đêm nhạc Tần Số**. Dùng **Tra cứu vé** để mở lại mã đã nhận. Gửi lại cùng yêu cầu xác nhận qua kiểm thử tích hợp để kiểm tra mã vé giữ nguyên.
+- Mở DNS của ALB. Đặt một vé miễn phí **Cloud Lab Day** và thử thanh toán mô phỏng thất bại rồi thành công với **Đêm nhạc Tần Số**. Dùng cùng một vị trí ghế ở hai suất rồi thử đặt lại vị trí đó trong suất đã giữ. Soát QR tại cổng nội bộ và xuất CSV đúng suất. Tra cứu lại mã qua ALB.
+- Lưu một mã xác nhận, để ASG thay một EC2 trong phiên kiểm thử rồi tra cứu lại qua ALB. Xác minh target trở lại khỏe ở hai AZ, tồn kho vẫn đúng và mã xác nhận cũ dùng được.
 - Chụp Target Group với hai target `healthy` ở hai AZ, ASG `2 InService`, RDS Multi-AZ `Available`, SSM Run Command thành công và trang xác nhận vé qua DNS ALB. Ghi Region, Account ID và thời điểm theo yêu cầu môn học.
 - Nếu EC2 chưa khỏe, qua SSM kiểm tra `sudo tail -n 80 /var/log/cloud-init-output.log`, `sudo systemctl status event-tickets` và `sudo journalctl -u event-tickets -n 80 --no-pager`. Nếu log báo `AccessDenied` ở S3 hoặc Parameter Store, kiểm tra chính xác bucket/key, tên tham số, Region và quyền đọc của profile Learner Lab. Nếu lab chặn quyền cần thiết, lưu lỗi và trao đổi với GVHD để lấy cách cấp cấu hình được lab hỗ trợ.
 - Nếu web trả 503 ở lần chạy đầu, kiểm tra lệnh `init-db`, endpoint RDS và SG `APP → DB:5432`. Lỗi 503 trong lúc DB bị gián đoạn là số liệu đưa vào thử nghiệm tuần 3.
@@ -89,6 +92,7 @@ Trong cửa sổ PowerShell riêng, cấu hình lại cùng các biến PostgreS
 ```powershell
 $env:TICKETS_SECRET_KEY = & .\.venv\Scripts\python.exe -c 'import secrets; print(secrets.token_urlsafe(48))'
 $env:TICKETS_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu quản trị demo' -AsSecureString)).Password
+$env:TICKETS_CHECKIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu nhân viên soát vé' -AsSecureString)).Password
 .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 8081
 ```
 
@@ -96,10 +100,12 @@ $env:TICKETS_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host
 2. Chọn **Chọn ghế**, tải [ảnh sơ đồ mẫu](web/static/sample-seatmap.png) lên và thiết lập mã khu, hạng vé. Kéo vùng quét riêng cho cụm trái và cụm phải, mỗi cụm có 36 ký hiệu ghế. Thông số mẫu là 12–32 px.
 3. Bấm **Nhận diện ghế**. Sửa điểm, khu, hàng hoặc số ghế trong **Chỉnh sửa ghế**. Dùng **Đặt ghế thủ công** để thêm điểm thiếu hoặc **Di chuyển ghế** để kéo ghế về đúng tâm. Đánh dấu đã duyệt và bấm **Mở nhận đặt vé**. Kiểm tra bản công khai tại cổng 8080.
 4. Dùng ảnh PNG/JPEG tối đa 5 MB và 4 triệu pixel. Thuật toán phù hợp nhất với ký hiệu ghế tách rời, tối trên nền sáng và xếp theo hàng ngang. Sơ đồ có ký hiệu dính nhau, nghiêng hoặc nhiều chữ cần hiệu chỉnh thủ công. Hệ thống lấy khu và hạng vé từ cấu hình quản trị.
+5. Dùng **Đánh số và gán hạng theo khu hoặc hàng** để chỉnh nhiều ghế. Với lối đi trong một hàng, chọn ghế nằm ngay bên trái lối đi và đánh dấu **Có lối đi sau ghế này**. Khách sẽ được gợi ý ghế cùng khu, hàng và hạng với khoảng ngắt phù hợp.
+6. Vào **Quản lý suất và đơn** để đặt giờ bán, giá, sức chứa hoặc ghế chặn của từng suất. Đơn có thể hủy trước lúc suất bắt đầu khi toàn bộ vé còn chưa check-in. CSV và bộ đếm hiển thị theo suất. Nhân viên có thể quét camera trên loopback hoặc nhập mã của từng vé.
 
 ### Quản trị trong lab qua SSM
 
-Giữ dịch vụ web ALB ở cổng 8080 với cấu hình mặc định. Trên một EC2, tạo file `/etc/event-tickets/admin.env` cho `TICKETS_SECRET_KEY` và `TICKETS_ADMIN_PASSWORD` từ phiên SSM tương tác, đặt quyền `0640`, chủ sở hữu `root:eventtickets`. Dùng chuỗi ngẫu nhiên riêng cho hai giá trị. Chạy một dịch vụ nội bộ chỉ lắng nghe loopback:
+Giữ dịch vụ web ALB ở cổng 8080 với cấu hình mặc định. Trên một EC2, tạo file `/etc/event-tickets/admin.env` với `TICKETS_SECRET_KEY`, `TICKETS_ADMIN_PASSWORD` và `TICKETS_CHECKIN_PASSWORD` từ phiên SSM tương tác. Đặt quyền `0640`, chủ sở hữu `root:eventtickets` và dùng chuỗi riêng cho từng giá trị. Chạy một dịch vụ nội bộ chỉ lắng nghe loopback:
 
 ```bash
 sudo systemd-run --unit=event-tickets-admin --collect \
@@ -118,7 +124,7 @@ aws ssm start-session --region us-east-1 --target 'i-THAY-BANG-ID-EC2' --documen
 
 ### Kiểm thử và tham khảo
 
-Từ `tuan-02/web`, trỏ biến PostgreSQL vào DB dùng thử và chạy `.\.venv\Scripts\python.exe -m unittest -v test_booking`. Bộ kiểm thử dùng schema riêng và dọn schema sau khi chạy. PostgreSQL khóa bản ghi sự kiện trong giao dịch khi giữ hoặc xác nhận, nên cả hai EC2 cùng kiểm tra một tồn kho. API trả `409` khi ghế hoặc số lượng đã đổi, và `503` khi kết nối cơ sở dữ liệu bị gián đoạn. Lượt giữ tự hết hạn sau 5 phút.
+Từ `tuan-02/web`, trỏ biến PostgreSQL vào DB dùng thử và chạy `.\.venv\Scripts\python.exe -m unittest -v test_booking`. Bộ kiểm thử dùng schema riêng và dọn schema sau khi chạy. PostgreSQL khóa dòng suất trong các giao dịch ghi tồn kho hoặc soát vé. API trả `409` khi ghế hoặc số lượng đã đổi, `402` khi mô phỏng thanh toán thất bại và `503` khi kết nối cơ sở dữ liệu bị gián đoạn. Lượt giữ tự hết hạn sau 5 phút hoặc khi suất bắt đầu, tùy thời điểm nào đến trước.
 
 Luồng hạng vé và câu hỏi tham khảo [Ticketbox](https://static.ticketbox.vn/static-page/landingpages/vba-quychehoatdong-v2/docs/quy-che-hoat-dong.pdf#page=12). Sơ đồ tương tác tham khảo [Ticketmaster](https://help.ticketmaster.com/hc/en-us/articles/9786899270545-What-is-the-interactive-seat-map-and-how-do-I-use-it) và [Eventbrite](https://www.eventbrite.com/features/reserved-seating/). Cơ chế giữ chỗ có thời hạn tham khảo [Seats.io](https://docs.seats.io/docs/api/hold-tokens/).
 
