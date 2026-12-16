@@ -1,0 +1,22 @@
+﻿Timestamp: 2026-12-17 01:39:33 +07:00
+Post-ASG-Replacement Verification (old us-east-1b EC2 i-0f0c961b123eeb4e4 terminated -> replaced by i-0f5c562d56601796b)
+
+=== /health (4 requests) ===
+HTTP/1.1 200 OK | X-App-Instance: ip-10-42-2-113.ec2.internal | {"instance":"ip-10-42-2-113.ec2.internal","status":"ok"}
+HTTP/1.1 200 OK | X-App-Instance: ip-10-42-1-150.ec2.internal | {"instance":"ip-10-42-1-150.ec2.internal","status":"ok"}
+HTTP/1.1 200 OK | X-App-Instance: ip-10-42-2-113.ec2.internal | {"instance":"ip-10-42-2-113.ec2.internal","status":"ok"}
+HTTP/1.1 200 OK | X-App-Instance: ip-10-42-1-150.ec2.internal | {"instance":"ip-10-42-1-150.ec2.internal","status":"ok"}
+
+=== Lookup confirmation 823252A2425CCB5AA241 ===
+HTTP/1.1 200 OK
+X-App-Instance: ip-10-42-1-150.ec2.internal
+  <h2>Đêm nhạc Tần Số</h2>
+  <div class="ticket-code"><span>Mã tra cứu đơn</span><code>823252A2425CCB5AA241</code></div>
+      <img width="165" height="165" src="/confirmation/823252A2425CCB5AA241/tickets/1.png" alt="QR vào cửa của vé 1">
+
+=== Lookup confirmation CCBBCCB6E30E544C2777 ===
+HTTP/1.1 200 OK
+X-App-Instance: ip-10-42-2-113.ec2.internal
+  <h2>Cloud Lab Day</h2>
+  <div class="ticket-code"><span>Mã tra cứu đơn</span><code>CCBBCCB6E30E544C2777</code></div>
+      <img width="165" height="165" src="/confirmation/CCBBCCB6E30E544C2777/tickets/1.png" alt="QR vào cửa của vé 1">

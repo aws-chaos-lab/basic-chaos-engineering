@@ -1,0 +1,84 @@
+﻿Timestamp: 2026-12-17 01:26:49 +07:00
+ALB: http://basic-chaos-alb-1067491363.us-east-1.elb.amazonaws.com
+
+=== /health (4 requests to verify round-robin across 2 AZs) ===
+--- Request 1 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:49 GMT
+Content-Type: application/json
+Content-Length: 56
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: b128b8d5efca47dcb99deee09104be42
+X-App-Instance: ip-10-42-2-31.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"instance":"ip-10-42-2-31.ec2.internal","status":"ok"}
+--- Request 2 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:50 GMT
+Content-Type: application/json
+Content-Length: 56
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: 2b13dca8f92e4505adf22804c518745b
+X-App-Instance: ip-10-42-2-31.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"instance":"ip-10-42-2-31.ec2.internal","status":"ok"}
+--- Request 3 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:50 GMT
+Content-Type: application/json
+Content-Length: 57
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: 300a5cb81d94469284f6248c40873e3c
+X-App-Instance: ip-10-42-1-150.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"instance":"ip-10-42-1-150.ec2.internal","status":"ok"}
+--- Request 4 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:51 GMT
+Content-Type: application/json
+Content-Length: 56
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: d5938d1e75ad487c8730f1afc8fd21ab
+X-App-Instance: ip-10-42-2-31.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"instance":"ip-10-42-2-31.ec2.internal","status":"ok"}
+
+=== /db (2 requests) ===
+--- Request 1 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:51 GMT
+Content-Type: application/json
+Content-Length: 70
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: 17c6464866cf43778759884baaa9e9f0
+X-App-Instance: ip-10-42-1-150.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"event_id":1,"instance":"ip-10-42-1-150.ec2.internal","status":"ok"}
+--- Request 2 ---
+HTTP/1.1 200 OK
+Date: Wed, 16 Dec 2026 18:26:52 GMT
+Content-Type: application/json
+Content-Length: 69
+Connection: keep-alive
+Server: gunicorn
+X-Request-Id: 578059e091c64b16862d7084e1ca3fb0
+X-App-Instance: ip-10-42-2-31.ec2.internal
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+
+{"event_id":1,"instance":"ip-10-42-2-31.ec2.internal","status":"ok"}
