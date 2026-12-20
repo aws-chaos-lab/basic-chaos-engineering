@@ -28,6 +28,17 @@ ALTER TABLE registrations ADD COLUMN IF NOT EXISTS event_venue text;
 ALTER TABLE registrations ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
 ALTER TABLE registrations ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'legacy';
 
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(254) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 1;
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+CREATE INDEX IF NOT EXISTS registrations_user_created ON registrations (user_id, created_at DESC);
+
 UPDATE booking_holds AS h SET session_id = s.id
 FROM event_sessions AS s WHERE h.session_id IS NULL AND s.event_id = h.event_id AND s.is_default;
 

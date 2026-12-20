@@ -14,7 +14,18 @@
       <a class="brand" href="{{ url_for('index') }}"><span class="brand-icon" aria-hidden="true">✦</span> Végo<span class="brand-dot">.</span></a>
       <div class="nav-links">
         <a href="{{ url_for('index') }}">Khám phá</a>
-        <a class="nav-link" href="{{ url_for('lookup') }}">Tra cứu vé <span aria-hidden="true">↗</span></a>
+        <a href="{{ url_for('lookup') }}">Tra cứu vé</a>
+        {% if current_user %}
+        <a href="{{ url_for('my_tickets') }}">Vé của tôi</a>
+        <span class="nav-user">{{ current_user.name }}</span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf" value="{{ account_csrf() }}">
+          <button class="button secondary nav-link" type="submit">Đăng xuất</button>
+        </form>
+        {% else %}
+        <a href="{{ url_for('login') }}">Đăng nhập</a>
+        <a class="nav-link" href="{{ url_for('signup') }}">Đăng ký</a>
+        {% endif %}
       </div>
     </nav>
   </header>

@@ -3,11 +3,14 @@ set -euo pipefail
 
 # Edit these values before pasting this script into the launch template.
 AWS_REGION='us-east-1'
-APP_ARTIFACT='s3://REPLACE-ME/event-tickets/v1.0.0/web.tar.gz'
+APP_ARTIFACT='s3://REPLACE-ME/event-tickets/v1.1.1/web.tar.gz'
 DB_HOST='REPLACE-ME.rds.amazonaws.com'
 DB_NAME='eventtickets'
 DB_USER='ticketadmin'
 DB_PASSWORD_PARAMETER='/basic-chaos/event-tickets/db-password'
+SECRET_KEY_PARAMETER='/basic-chaos/event-tickets/secret-key'
+# Set to 1 when the public listener uses HTTPS.
+TICKETS_COOKIE_SECURE='0'
 
 if [[ "$APP_ARTIFACT" == *REPLACE-ME* || "$DB_HOST" == REPLACE-ME* ]]; then
   echo 'Set APP_ARTIFACT and DB_HOST in user data before launching.' >&2
@@ -40,6 +43,9 @@ install -m 0644 "$work_dir/rds-ca.pem" "$config_dir/rds-ca.pem"
 install -m 0640 -o root -g eventtickets /dev/null "$config_dir/db-password"
 aws ssm get-parameter --name "$DB_PASSWORD_PARAMETER" --with-decryption \
   --query 'Parameter.Value' --output text > "$config_dir/db-password"
+install -m 0640 -o root -g eventtickets /dev/null "$config_dir/secret-key"
+aws ssm get-parameter --name "$SECRET_KEY_PARAMETER" --with-decryption \
+  --query 'Parameter.Value' --output text > "$config_dir/secret-key"
 
 cat > "$config_dir/app.env" <<EOF
 PGHOST=$DB_HOST
@@ -49,6 +55,8 @@ PGUSER=$DB_USER
 PGSSLMODE=verify-full
 PGSSLROOTCERT=$config_dir/rds-ca.pem
 DB_PASSWORD_FILE=$config_dir/db-password
+SECRET_KEY_FILE=$config_dir/secret-key
+TICKETS_COOKIE_SECURE=$TICKETS_COOKIE_SECURE
 EOF
 chmod 0640 "$config_dir/app.env"
 

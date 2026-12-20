@@ -1,16 +1,105 @@
 import io
 import json
+import os
+import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import call, patch
 
+import psycopg
 from psycopg import sql
 
 import app as web
 from seatmap import propose_seats, sample_map
+
+
+class BookingUnit(unittest.TestCase):
+    def test_payment_fields_and_decline_rules(self):
+        card = {"payment_method": "card", "card_number": "4242 4242 4242 4242",
+                "card_expiry": "12/30", "card_cvv": "123"}
+        self.assertEqual(web.sandbox_payment(card), "card_sandbox")
+        self.assertEqual(web.sandbox_payment({"payment_method": "qr"}), "qr_sandbox")
+        self.assertEqual(web.sandbox_payment({"payment_result": "success"}), "simulated")
+        for number in ("4000123412341234", "4242424242420002"):
+            with self.subTest(number=number), self.assertRaises(web.BookingError) as rejected:
+                web.sandbox_payment(dict(card, card_number=number))
+            self.assertEqual(rejected.exception.status, 402)
+        for invalid in ({"card_expiry": "13/30"}, {"card_number": "4242"}, {"card_cvv": "abc"}):
+            with self.subTest(invalid=invalid), self.assertRaises(web.BookingError) as rejected:
+                web.sandbox_payment(dict(card, **invalid))
+            self.assertEqual(rejected.exception.status, 400)
+
+    def test_db_control_file_ttl_and_timeout(self):
+        with TemporaryDirectory() as directory:
+            control = Path(directory) / "slow-db.json"
+            with patch.dict(os.environ, SLOW_DB_CONTROL_FILE=str(control)), patch.object(web, "connect") as connect:
+                connection = connect.return_value.__enter__.return_value
+                connection.execute.return_value.fetchone.return_value = {"id": 1, "name": "Demo"}
+                client = web.app.test_client()
+                self.assertEqual(web.slow_db_delay(), 0)
+                for invalid in ("{", "[]", '{"sleep_seconds":NaN,"expires_at":Infinity}', "{}"):
+                    control.write_text(invalid, encoding="utf-8")
+                    self.assertEqual(web.slow_db_delay(), 0)
+                valid = json.dumps(dict(sleep_seconds=2, expires_at=time.time() + 60))
+                control.write_text(valid.ljust(1025), encoding="utf-8")
+                self.assertEqual(web.slow_db_delay(), 0)
+                control.write_text(json.dumps(dict(sleep_seconds=2, expires_at=time.time() + 3700)),
+                                   encoding="utf-8")
+                self.assertEqual(web.slow_db_delay(), 0)
+                for delay, clamped in ((-1, 0), (30, 10), (2, 2)):
+                    control.write_text(json.dumps(dict(sleep_seconds=delay, expires_at=time.time() + 60)),
+                                       encoding="utf-8")
+                    self.assertEqual(web.slow_db_delay(), clamped)
+                connection.execute.side_effect = psycopg.errors.QueryCanceled("statement timeout")
+                with self.assertLogs(web.app.logger, level="WARNING") as messages:
+                    self.assertEqual(client.get("/db").status_code, 503)
+                self.assertIn("slow_query_injected=true", "\n".join(messages.output))
+                self.assertEqual(connection.execute.call_args_list, [call("SELECT pg_sleep(%s)", (2,))])
+                self.assertEqual(client.get("/health").status_code, 200)
+
+                control.write_text(json.dumps(dict(sleep_seconds=2, expires_at=time.time() - 1)), encoding="utf-8")
+                connection.execute.reset_mock(side_effect=True)
+                self.assertEqual(client.get("/db").json["event_id"], 1)
+                connection.execute.assert_called_once_with("SELECT id, name FROM events ORDER BY id LIMIT 1")
+
+    def test_account_without_key_and_public_admin(self):
+        client = web.app.test_client()
+        with patch.dict(web.app.config, SECRET_KEY=None):
+            self.assertIn("SECRET_KEY_FILE", client.get("/login").text)
+            self.assertEqual(client.get("/register").status_code, 503)
+            self.assertEqual(client.get("/my-tickets").location, "/login?next=/my-tickets")
+        with patch.dict(web.app.config, SECRET_KEY="public-test", ADMIN_PASSWORD=None):
+            self.assertEqual(client.get("/admin/login").status_code, 404)
+        with web.app.test_request_context():
+            self.assertEqual(web.safe_next("/my-tickets?sort=new"), "/my-tickets?sort=new")
+            for unsafe in ("https://example.test", "//example.test", "/%2fexample.test", "/\\example.test", "/\t/example.test"):
+                self.assertEqual(web.safe_next(unsafe), "/")
+
+    def test_auth_posts_require_csrf(self):
+        with patch.dict(web.app.config, SECRET_KEY="fixture-csrf", SESSION_COOKIE_SECURE=True):
+            client = web.app.test_client()
+            response = client.get("/login", base_url="https://localhost")
+            cookie = client.get_cookie(web.app.config["SESSION_COOKIE_NAME"])
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(cookie.secure and cookie.http_only)
+            self.assertEqual(cookie.same_site, "Lax")
+            for route in ("/register", "/login", "/logout"):
+                for form in ({}, {"csrf": "invalid"}):
+                    with self.subTest(route=route, form=form):
+                        self.assertEqual(client.post(route, data=form, base_url="https://localhost").status_code, 403)
+
+    def test_checkout_with_lost_session_cannot_book_as_guest(self):
+        client = web.app.test_client()
+        with patch.object(web, "connect") as connect:
+            response = client.post("/events/1/registrations/v3", data={
+                "request_token": str(uuid.uuid4()), "name": "Demo", "email": "demo@example.test", "csrf": "stale",
+            })
+            self.assertEqual(response.status_code, 401)
+            connect.assert_not_called()
 
 
 class BookingIntegration(unittest.TestCase):
@@ -18,7 +107,11 @@ class BookingIntegration(unittest.TestCase):
     def setUpClass(cls):
         cls.schema = sql.Identifier("tickets_test_" + uuid.uuid4().hex[:12])
         cls.connect = staticmethod(web.connect)
-        with cls.connect() as connection:
+        try:
+            connection = cls.connect()
+        except psycopg.OperationalError as error:
+            raise unittest.SkipTest("PostgreSQL connection unavailable") from error
+        with connection:
             connection.execute(sql.SQL("CREATE SCHEMA {}").format(cls.schema))
         cls.addClassCleanup(cls.drop_schema)
 
@@ -77,6 +170,7 @@ class BookingIntegration(unittest.TestCase):
                 ("A" * 20, "B" * 20),
             )
             connection.execute("DELETE FROM registrations WHERE code NOT IN (%s, %s)", ("A" * 20, "B" * 20))
+            connection.execute("DELETE FROM users")
             connection.execute("DELETE FROM booking_holds WHERE token NOT IN (SELECT request_id FROM registrations)")
             connection.execute(
                 """UPDATE event_sessions SET sales_open_at = NULL, sales_close_at = NULL,
@@ -89,11 +183,187 @@ class BookingIntegration(unittest.TestCase):
         return (client or self.client).post(url,
                                             json={"token": token or str(uuid.uuid4()), "selection": selection})
 
-    def confirm(self, event, token, show=None, **overrides):
+    def confirm(self, event, token, show=None, client=None, checkout=False, **overrides):
         body = dict(request_token=token, name="Khách Demo", email="demo@example.test", payment_result="success")
         body.update(overrides)
-        url = f"/events/{event}/registrations" + (f"?session={show}" if show else "")
-        return self.client.post(url, data=body, headers={"Accept": "application/json"})
+        url = f"/events/{event}/registrations" + ("/v3" if checkout else "") + (f"?session={show}" if show else "")
+        return (client or self.client).post(url, data=body, headers={"Accept": "application/json"})
+
+    def account_token(self, path=None):
+        if path:
+            self.assertEqual(self.client.get(path).status_code, 200)
+        with self.client.session_transaction() as session:
+            return session["csrf_token"]
+
+    def test_account_booking_and_guest_lookup(self):
+        self.assertEqual(self.client.get("/my-tickets").location, "/login?next=/my-tickets")
+        csrf = self.account_token("/register")
+        credentials = dict(email="Fan@Example.TEST", password="fixture-user-password", csrf=csrf)
+        signup = dict(credentials, name="Khách Có Tài Khoản")
+        self.assertEqual(self.client.post("/register", data=dict(signup, password="short")).status_code, 400)
+        self.assertEqual(self.client.post("/register", data=signup).status_code, 303)
+        csrf = self.account_token()
+        self.assertEqual(self.client.post("/register", data=dict(signup, csrf=csrf)).status_code, 409)
+        with self.client.session_transaction() as session:
+            self.assertTrue(session.permanent)
+            user_id = session["user_id"]
+            session["role"] = "checkin"
+        with self.database() as connection:
+            user = connection.execute("SELECT email, password_hash FROM users WHERE id = %s", (user_id,)).fetchone()
+        self.assertEqual(user["email"], "fan@example.test")
+        self.assertNotEqual(user["password_hash"], credentials["password"])
+        event_page = self.client.get("/events/1").text
+        self.assertIn('value="fan@example.test"', event_page)
+        self.assertIn('value="Khách Có Tài Khoản"', event_page)
+        self.assertIn('action="/events/1/registrations/v3?', event_page)
+        self.assertIn('src="/static/v3/booking.js"', event_page)
+        with self.client.get("/static/v3/booking.js") as bundle:
+            self.assertIn("#sandbox-payment", bundle.text)
+
+        first = self.hold(1, {"quantities": {"standard": 1}}).json["token"]
+        cancelled = self.confirm(1, first, csrf=csrf).json["confirmation_url"]
+        second = self.hold(12, {"quantities": {"stand": 1}}).json["token"]
+        paid = self.confirm(12, second, checkout=True, csrf=csrf, payment_method="qr").json["confirmation_url"]
+        with self.database() as connection:
+            connection.execute("UPDATE registrations SET cancelled_at = now() WHERE request_id = %s", (first,))
+
+        guest = web.app.test_client()
+        guest_token = self.hold(1, {"quantities": {"standard": 1}}, client=guest).json["token"]
+        guest_path = self.confirm(1, guest_token, client=guest, email="fan@example.test").json["confirmation_url"]
+        guest_code = guest_path.rsplit("/", 1)[-1]
+        self.assertEqual(guest.post("/lookup", data={"code": guest_code}, follow_redirects=True).status_code, 200)
+        self.assertEqual(self.confirm(12, second, client=guest, payment_method="qr").status_code, 409)
+
+        self.assertEqual(self.client.post("/logout", data={"csrf": csrf}).status_code, 303)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+            self.assertEqual(session["role"], "checkin")
+        self.assertEqual(self.client.get("/my-tickets").status_code, 303)
+        credentials["csrf"] = self.account_token("/login")
+        self.assertEqual(self.client.post("/login", data=dict(credentials, password="wrong")).status_code, 401)
+        login = self.client.post("/login?next=/my-tickets", data=credentials, follow_redirects=True)
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("Saigon Courtside", login.text)
+        self.assertIn("Đã hủy", login.text)
+        self.assertIn("Có hiệu lực", login.text)
+        self.assertLess(login.text.index(paid), login.text.index(cancelled))
+        self.assertNotIn(guest_code, login.text)
+        credentials["csrf"] = self.account_token()
+        self.assertEqual(self.client.post("/login?next=//example.test", data=credentials).location, "/")
+
+    def test_checkout_rejects_stale_form_after_account_switch(self):
+        password = "fixture-user-password"
+        guest_csrf = self.account_token("/register")
+        for name, email in (("User B", "b@example.test"), ("User A", "a@example.test")):
+            csrf = self.account_token()
+            self.assertEqual(self.client.post("/register", data=dict(
+                csrf=csrf, name=name, email=email, password=password,
+            )).status_code, 303)
+            self.assertNotEqual(self.account_token(), csrf)
+
+        page = self.client.get("/events/12")
+        tab_a_csrf = self.account_token()
+        self.assertNotEqual(tab_a_csrf, guest_csrf)
+        self.assertIn(f'name="csrf" value="{tab_a_csrf}"', page.text)
+        token = self.hold(12, {"quantities": {"stand": 1}}).json["token"]
+
+        # Both tabs use the same cookie jar, but Tab 1 still has User A's form.
+        self.assertEqual(self.client.post("/logout", data={"csrf": tab_a_csrf}).status_code, 303)
+        signed_out_csrf = self.account_token("/login")
+        self.assertNotEqual(signed_out_csrf, tab_a_csrf)
+        self.assertEqual(self.client.post("/login", data=dict(
+            csrf=signed_out_csrf, email="b@example.test", password=password,
+        )).status_code, 303)
+        tab_b_csrf = self.account_token()
+        self.assertNotEqual(tab_b_csrf, signed_out_csrf)
+
+        stale = self.confirm(12, token, checkout=True, csrf=tab_a_csrf, payment_method="qr")
+        self.assertEqual(stale.status_code, 403)
+        self.assertIn("tải lại trang", stale.json["error"])
+        with self.database() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT user_id FROM registrations WHERE request_id = %s", (token,)
+            ).fetchone())
+        self.assertEqual(self.confirm(12, token, checkout=True, csrf=tab_b_csrf, payment_method="qr").status_code, 200)
+
+    def test_logout_revokes_previous_cookie(self):
+        credentials = {"name": "Khách Đăng Xuất", "email": "logout@example.test", "password": "fixture-password"}
+        self.assertEqual(self.client.post("/register", data=dict(
+            credentials, csrf=self.account_token("/register"),
+        )).status_code, 303)
+        cookie_name = web.app.config["SESSION_COOKIE_NAME"]
+        csrf = self.account_token()
+        cookie = self.client.get_cookie(cookie_name)
+        for path in ("/my-tickets", "/events/12"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("Set-Cookie", response.headers)
+        token = self.hold(12, {"quantities": {"stand": 1}}).json["token"]
+
+        self.assertEqual(self.client.post("/logout", data={"csrf": csrf}).status_code, 303)
+        replay = web.app.test_client()
+        replay.set_cookie(cookie_name, cookie.value)
+        self.assertEqual(replay.get("/my-tickets").location, "/login?next=/my-tickets")
+        with replay.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+            self.assertNotIn("sv", session)
+        replay.set_cookie(cookie_name, cookie.value)
+        response = self.confirm(12, token, checkout=True, client=replay, csrf=csrf, payment_method="qr")
+        self.assertEqual(response.status_code, 401)
+        with self.database() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT user_id FROM registrations WHERE request_id = %s", (token,)
+            ).fetchone())
+
+    def test_sandbox_card_retry_and_payment_qr(self):
+        selection = {"quantities": {"stand": 1}}
+        token = self.hold(12, selection).json["token"]
+        card = dict(payment_method="card", card_expiry="12/30", card_cvv="123")
+        self.assertEqual(self.confirm(12, token, card_number="1234", **card).status_code, 400)
+        self.assertEqual(self.confirm(12, token, card_number="4000 0000 0000 0002", **card).status_code, 402)
+        approved = self.confirm(12, token, card_number="4242 4242 4242 4242", **card)
+        self.assertEqual(approved.status_code, 200)
+        self.assertIn("Thẻ thanh toán (Sandbox)", self.client.get(approved.json["confirmation_url"]).text)
+        self.assertEqual(self.confirm(12, token, payment_method="card").json, approved.json)
+
+        held = self.hold(12, selection).json
+        token = held["token"]
+        qr_path = f"/events/12/holds/{token}/payment-qr.png"
+        with patch.object(web, "qr_png", wraps=web.qr_png) as png:
+            response = self.client.get(qr_path)
+            self.assertEqual(response.mimetype, "image/png")
+            self.assertTrue(response.data.startswith(b"\x89PNG"))
+            png.assert_called_once_with(f"VEGO|HOLD|{token[:8]}|{held['total']}")
+        self.assertEqual(self.client.get(qr_path.replace("/12/", "/10/")).status_code, 404)
+        qr = self.confirm(12, token, payment_method="qr")
+        self.assertEqual(qr.status_code, 200)
+        self.assertIn("Chuyển khoản QR (Sandbox)", self.client.get(qr.json["confirmation_url"]).text)
+        self.assertEqual(self.client.get(qr_path).status_code, 404)
+
+    def test_release_confirmed_hold_returns_existing_order(self):
+        held = self.hold(12, {"quantities": {"stand": 1}})
+        token = held.json["token"]
+        first = self.confirm(12, token, checkout=True, payment_method="qr")
+        release = self.client.delete(f"/events/12/holds/{token}")
+        self.assertEqual(release.status_code, 409)
+        self.assertEqual(release.json, {
+            "error": "Đơn đặt vé đã được xác nhận.", "confirmation_url": first.json["confirmation_url"],
+        })
+        self.assertEqual(self.confirm(12, token, checkout=True, payment_method="qr").json, first.json)
+        self.assertEqual(self.client.get("/events/12/availability").json["quantities"]["stand"], 59)
+
+    def test_slow_query_in_postgres(self):
+        with TemporaryDirectory() as directory:
+            control = Path(directory) / "slow-db.json"
+            with patch.dict(os.environ, SLOW_DB_CONTROL_FILE=str(control)):
+                control.write_text(json.dumps(dict(sleep_seconds=2, expires_at=time.time() + 60)), encoding="utf-8")
+                with self.assertLogs(web.app.logger, level="WARNING") as messages:
+                    self.assertEqual(self.client.get("/db").status_code, 503)
+                self.assertIn("sqlstate=57014 slow_query_injected=true", "\n".join(messages.output))
+                self.assertEqual(self.client.get("/health").status_code, 200)
+                control.write_text(json.dumps(dict(sleep_seconds=2, expires_at=time.time() - 1)), encoding="utf-8")
+                self.assertEqual(self.client.get("/db").status_code, 200)
 
     def sign_in(self, client, role="organizer"):
         client.get("/admin/login")

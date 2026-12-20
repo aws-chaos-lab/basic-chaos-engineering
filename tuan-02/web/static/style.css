@@ -20,10 +20,12 @@ main { flex: 1; padding-block: 2rem 4rem; }
 }
 .site-header nav { min-height: 4.5rem; }
 .site-footer { border-top: 1px solid var(--line); padding-block: 1.5rem; color: var(--muted); }
-.nav-links { display: flex; align-items: center; gap: clamp(.7rem, 3vw, 2rem); }
+.nav-links { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .65rem clamp(.7rem, 2vw, 1.4rem); }
+.nav-user { max-width: 12rem; overflow-wrap: anywhere; color: var(--muted); }
 .site-header a, .event-card a { text-decoration: none; }
 .site-header a:hover, .event-card h3 a:hover { color: var(--accent); }
 .nav-link { padding: .55rem .8rem; border: 1px solid var(--line); border-radius: .55rem; }
+.account-tickets { display: grid; gap: 1rem; max-width: 43rem; }
 .brand { font-size: 1.65rem; font-weight: 850; letter-spacing: -.08em; white-space: nowrap; }
 .brand-icon {
   display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-dark);
@@ -47,6 +49,13 @@ a { color: inherit; }
 .secondary { background: #25232f; border: 1px solid #49435a; color: #f7f5fc; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 .wide { width: 100%; }
+.button[aria-busy="true"]::before {
+  content: ""; width: 1em; aspect-ratio: 1; flex: none;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin .75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .button[aria-busy="true"]::before { animation: none; } }
 .hero, .event-banner {
   isolation: isolate; position: relative; overflow: hidden; border-radius: 1.1rem; display: flex; align-items: end;
   background-color: #36204d; background-size: cover; background-position: center;
@@ -164,7 +173,8 @@ main > form { margin-top: 1rem; }
   main { padding-top: 1rem; }
   .event-grid { grid-template-columns: 1fr; }
   .hero::before { background: linear-gradient(0deg, #10091bf9, #170c225c 80%); }
-  .nav-links { font-size: .85rem; }
+  .site-header nav { flex-wrap: wrap; padding-block: .65rem; gap: .6rem; }
+  .nav-links { justify-content: flex-start; font-size: .85rem; }
   .nav-link { padding: .45rem; }
   .admin-grid { grid-template-columns: 1fr; }
 }
@@ -182,7 +192,21 @@ main > form { margin-top: 1rem; }
 .seat-suggest input { width: 4.5rem; }
 fieldset { border: 1px solid var(--line); border-radius: .55rem; padding: .85rem; margin: .4rem 0; min-width: 0; }
 legend { color: var(--accent); font-weight: 700; }
-#demo-payment select { margin-top: .35rem; }
+.payment-methods, .payment-card-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.payment-methods label { position: relative; font-size: .85rem; cursor: pointer; }
+.payment-methods input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.payment-methods span { display: grid; place-items: center; min-height: 100%; padding: .5rem; text-align: center; border: 1px solid var(--line); border-radius: .5rem; }
+.payment-methods input:checked + span { border-color: var(--accent); background: #2b2235; }
+.payment-methods input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.payment-qr { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+.payment-qr img { border-radius: .45rem; }
+.payment-qr dl { margin: 0; }
+.payment-qr dt { color: var(--muted); font-size: .8rem; }
+.payment-qr dd { margin: .15rem 0 .45rem; font-weight: 700; }
+.payment-card { display: grid; gap: .7rem; border: 0; margin: .75rem 0 0; padding: 0; }
+.payment-card details { font-size: .85rem; }
+.test-cards { display: flex; flex-wrap: wrap; gap: .4rem; }
+.test-cards button { padding: .4rem .55rem; }
 .ops-layout { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
 .offer-row { margin-top: .65rem; }
 .ops-stats { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: .8rem; }

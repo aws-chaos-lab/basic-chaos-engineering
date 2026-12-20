@@ -75,14 +75,15 @@
       <ul class="order-items" id="order-items"></ul>
       <div class="total"><span>Tổng cộng</span><strong id="order-total" aria-live="polite">0 đ</strong></div>
       <button class="button wide" id="start-hold" type="button" disabled>Tiếp tục <span aria-hidden="true">→</span></button>
+      <p class="notice" id="booking-status" role="status" hidden></p>
       <p class="notice" id="booking-error" role="alert" hidden></p>
-      <form action="{{ url_for('register', event_id=event.id, session=show.id) }}" method="post" id="checkout" hidden>
-        <p class="timer">Giữ vé còn <strong id="countdown"></strong></p>
+      <form action="{{ url_for('checkout_register', event_id=event.id, session=show.id) }}" method="post" id="checkout" hidden>
         <input type="hidden" name="request_token">
+        {% if current_user %}<input type="hidden" name="csrf" value="{{ account_csrf() }}">{% endif %}
         <label for="name">Họ và tên</label>
-        <input id="name" name="name" maxlength="100" required autocomplete="name">
+        <input id="name" name="name" value="{{ current_user.name if current_user else '' }}" maxlength="100" required autocomplete="name">
         <label for="email">Email</label>
-        <input id="email" type="email" name="email" maxlength="254" required autocomplete="email">
+        <input id="email" type="email" name="email" value="{{ current_user.email if current_user else '' }}" maxlength="254" required autocomplete="email">
         {% for question in configs.questions %}
           <label for="answer-{{ question.id }}">{{ question.label }}{{ ' *' if question.required else '' }}</label>
           {% if question.options %}
@@ -94,16 +95,39 @@
           <input id="answer-{{ question.id }}" name="answer_{{ question.id }}" maxlength="300" {{ 'required' if question.required }}>
           {% endif %}
         {% endfor %}
-        <fieldset id="demo-payment" hidden>
-          <legend>Thanh toán mô phỏng</legend>
-          <label for="payment-result">Kết quả mô phỏng</label>
-          <select id="payment-result" name="payment_result">
-            <option value="success">Thành công</option>
-            <option value="fail">Thất bại</option>
-          </select>
+        <p class="timer">Giữ vé còn <strong id="countdown"></strong></p>
+        <fieldset id="sandbox-payment" hidden disabled>
+          <legend>Thanh toán Sandbox</legend>
+          <p class="details">Chỉ dùng mã QR và dữ liệu thẻ test cho giao dịch mô phỏng.</p>
+          <div class="payment-methods">
+            <label><input type="radio" name="payment_method" value="qr" checked><span>Chuyển khoản QR (Sandbox)</span></label>
+            <label><input type="radio" name="payment_method" value="card"><span>Thẻ thanh toán (Sandbox)</span></label>
+          </div>
+          <div class="payment-qr" id="qr-payment">
+            <img id="payment-qr-image" width="120" height="120" alt="Mã QR chuyển khoản Sandbox">
+            <dl>
+              <dt>Số tiền</dt><dd id="payment-amount"></dd>
+              <dt>Nội dung chuyển khoản</dt><dd><code id="transfer-content"></code></dd>
+            </dl>
+          </div>
+          <fieldset class="payment-card" id="card-payment" hidden disabled>
+            <legend class="sr-only">Thông tin thẻ test</legend>
+            <label>Tên chủ thẻ<input name="cardholder" maxlength="100" autocomplete="off" required></label>
+            <label>Số thẻ<input name="card_number" inputmode="numeric" maxlength="19" placeholder="4242 4242 4242 4242" autocomplete="off" required></label>
+            <div class="payment-card-row">
+              <label>Ngày hết hạn<input name="card_expiry" inputmode="numeric" maxlength="5" placeholder="MM/YY" autocomplete="off" required></label>
+              <label>CVV<input name="card_cvv" inputmode="numeric" maxlength="4" autocomplete="off" required></label>
+            </div>
+            <details>
+              <summary>Thẻ test sandbox</summary>
+              <div class="test-cards">
+                <button class="button secondary" type="button" data-test-card="4242 4242 4242 4242">Thẻ duyệt (4242…)</button>
+                <button class="button secondary" type="button" data-test-card="4000 0000 0000 0002">Thẻ bị từ chối (4000…)</button>
+              </div>
+            </details>
+          </fieldset>
         </fieldset>
-        <p class="details">Dùng tên và email mẫu cho bản demo.</p>
-        <button class="button wide" type="submit">Xác nhận đặt vé</button>
+        <button class="button wide" id="confirm-booking" type="submit">Xác nhận đặt vé</button>
         <button class="button secondary wide" id="edit-selection" type="button">Chọn lại</button>
       </form>
       <noscript><p>Bật JavaScript để chọn và xác nhận vé.</p></noscript>
@@ -112,4 +136,4 @@
   <script type="application/json" id="booking-data">{{ {'configs': configs, 'inventory': current}|tojson }}</script>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if booking_open %}<script src="{{ url_for('static', filename='booking.js') }}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if booking_open %}<script src="{{ url_for('booking_script') }}" defer></script>{% endif %}{% endblock %}

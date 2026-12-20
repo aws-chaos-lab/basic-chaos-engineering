@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Đăng ký · Végo{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Đăng ký</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('signup', next=next_url) }}">
+    <input type="hidden" name="csrf" value="{{ account_csrf() }}">
+    <label for="account-name">Họ và tên</label>
+    <input id="account-name" name="name" value="{{ name|default('') }}" maxlength="100" autocomplete="name" required>
+    <label for="account-email">Email</label>
+    <input id="account-email" name="email" type="email" value="{{ email|default('') }}" maxlength="254" autocomplete="username" required>
+    <label for="account-password">Mật khẩu</label>
+    <input id="account-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="password-hint" required>
+    <p class="form-note" id="password-hint">Dùng ít nhất 8 ký tự.</p>
+    <button class="button" type="submit">Tạo tài khoản</button>
+    <p>Đã có tài khoản? <a href="{{ url_for('login', next=next_url) }}">Đăng nhập</a></p>
+  </form>
+</section>
+{% endblock %}

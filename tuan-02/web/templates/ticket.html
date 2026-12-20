@@ -14,6 +14,9 @@
   </ul>
   <div class="total"><span>Tổng cộng</span><strong>{{ ticket.total|vnd }}</strong></div>
   {% endif %}
+  {% set payment_labels = {'free': 'Miễn phí', 'qr_sandbox': 'Chuyển khoản QR (Sandbox)',
+                           'card_sandbox': 'Thẻ thanh toán (Sandbox)', 'simulated': 'Thanh toán mô phỏng'} %}
+  {% if ticket.payment_method in payment_labels %}<p class="details">{{ payment_labels[ticket.payment_method] }}</p>{% endif %}
   <div class="ticket-code"><span>Mã tra cứu đơn</span><code>{{ ticket.code }}</code></div>
   {% if ticket.cancelled_at %}
   <p>Đã hủy lúc {{ ticket.cancelled_at|local_date }}.</p>

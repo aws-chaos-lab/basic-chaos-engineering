@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Vé của tôi · Végo{% endblock %}
+{% block content %}
+<h1>Vé của tôi</h1>
+<div class="account-tickets">
+  {% for ticket in tickets %}
+  <article class="panel">
+    <div class="section-head">
+      <h2>{{ ticket.event_name }}</h2>
+      <span class="pill">{{ 'Đã hủy' if ticket.cancelled_at else 'Có hiệu lực' }}</span>
+    </div>
+    <p class="details">{{ ticket.session_label }} · {{ ticket.session_start|local_date }} · {{ ticket.event_venue }}</p>
+    <ul class="order-items">
+      {% for item in ticket["items"] %}
+      <li>{{ item.name }} · {{ item.location or item.quantity ~ ' vé' }}</li>
+      {% endfor %}
+    </ul>
+    <div class="total"><span>Tổng cộng</span><strong>{{ ticket.total|vnd }}</strong></div>
+    <a class="button secondary" href="{{ url_for('confirmation', code=ticket.code) }}">Xem đơn · {{ ticket.code }}</a>
+  </article>
+  {% else %}
+  <section class="panel">
+    <p>Bạn chưa có vé đặt bằng tài khoản này.</p>
+    <a class="button" href="{{ url_for('index') }}">Khám phá sự kiện</a>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
