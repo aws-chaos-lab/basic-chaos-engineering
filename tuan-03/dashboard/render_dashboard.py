@@ -10,6 +10,16 @@ from pathlib import Path
 TEMPLATE_PATH = Path(__file__).with_name("cloudwatch-dashboard.json")
 
 
+def _replace_placeholders(node: object, mapping: dict[str, str]) -> object:
+    if isinstance(node, str):
+        return mapping.get(node, node)
+    if isinstance(node, list):
+        return [_replace_placeholders(item, mapping) for item in node]
+    if isinstance(node, dict):
+        return {k: _replace_placeholders(v, mapping) for k, v in node.items()}
+    return node
+
+
 def render_dashboard(
     alb_arn_suffix: str,
     tg_arn_suffix: str,
@@ -18,14 +28,14 @@ def render_dashboard(
     *,
     template_path: Path = TEMPLATE_PATH,
 ) -> dict:
-    raw = template_path.read_text(encoding="utf-8")
-    rendered = (
-        raw.replace("REPLACE_ALB_ARN_SUFFIX", alb_arn_suffix.strip())
-        .replace("REPLACE_TG_ARN_SUFFIX", tg_arn_suffix.strip())
-        .replace("REPLACE_ASG_NAME", asg_name.strip())
-        .replace("REPLACE_RDS_ID", rds_id.strip())
-    )
-    return json.loads(rendered)
+    parsed = json.loads(template_path.read_text(encoding="utf-8"))
+    mapping = {
+        "REPLACE_ALB_ARN_SUFFIX": alb_arn_suffix.strip(),
+        "REPLACE_TG_ARN_SUFFIX": tg_arn_suffix.strip(),
+        "REPLACE_ASG_NAME": asg_name.strip(),
+        "REPLACE_RDS_ID": rds_id.strip(),
+    }
+    return _replace_placeholders(parsed, mapping)  # type: ignore[return-value]
 
 
 def main() -> None:

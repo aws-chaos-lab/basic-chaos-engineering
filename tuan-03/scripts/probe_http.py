@@ -115,16 +115,20 @@ def compute_recovery_seconds(
     if fault_start_utc:
         trigger_ts = _parse_iso_utc(fault_start_utc)
         after = [(ts, ok) for ts, ok in parsed if ts >= trigger_ts]
+        first_fail_idx = next((i for i, (_, ok) in enumerate(after) if not ok), None)
+        if first_fail_idx is None:
+            return 0.0
+        search_window = after[first_fail_idx:]
     else:
         first_fail_idx = next((i for i, (_, ok) in enumerate(parsed) if not ok), None)
         if first_fail_idx is None:
             return 0.0
         trigger_ts = parsed[first_fail_idx][0]
-        after = parsed[first_fail_idx:]
+        search_window = parsed[first_fail_idx:]
 
     run_start_ts: float | None = None
     run_len = 0
-    for ts, ok in after:
+    for ts, ok in search_window:
         if ok:
             if run_len == 0:
                 run_start_ts = ts
@@ -189,10 +193,17 @@ def run_probe(
     timeout_s: float,
     fault_start_utc: str | None = None,
 ) -> dict[str, dict[str, Any]]:
+    if not math.isfinite(interval_s) or interval_s <= 0:
+        raise ValueError(f"interval_s must be finite and > 0, got {interval_s}")
+    if not math.isfinite(timeout_s) or timeout_s <= 0:
+        raise ValueError(f"timeout_s must be finite and > 0, got {timeout_s}")
+    if not math.isfinite(duration_s) or duration_s < 0:
+        raise ValueError(f"duration_s must be finite and >= 0, got {duration_s}")
     output_csv.parent.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, Any]] = []
     start_mono = time.perf_counter()
-    tick = 0
+    next_tick = start_mono
+    missed_ticks = 0
 
     with output_csv.open("w", newline="", encoding="utf-8") as fh, ThreadPoolExecutor(
         max_workers=max(1, len(endpoints))
@@ -201,7 +212,8 @@ def run_probe(
         writer.writeheader()
         try:
             while True:
-                elapsed = time.perf_counter() - start_mono
+                now = time.perf_counter()
+                elapsed = now - start_mono
                 if duration_s > 0 and elapsed >= duration_s:
                     break
 
@@ -214,12 +226,17 @@ def run_probe(
                     writer.writerow(row)
                 fh.flush()
 
-                tick += 1
-                next_tick = start_mono + tick * interval_s
-                sleep_s = next_tick - time.perf_counter()
+                now_after = time.perf_counter()
+                next_tick += interval_s
+                if next_tick <= now_after:
+                    skipped = int((now_after - next_tick) // interval_s) + 1
+                    missed_ticks += skipped
+                    next_tick += skipped * interval_s
+
+                sleep_s = next_tick - now_after
                 if sleep_s > 0:
                     if duration_s > 0:
-                        remaining = (start_mono + duration_s) - time.perf_counter()
+                        remaining = (start_mono + duration_s) - now_after
                         if remaining <= 0:
                             break
                         sleep_s = min(sleep_s, remaining)
@@ -227,7 +244,10 @@ def run_probe(
         except KeyboardInterrupt:
             print("\nStopped by user (Ctrl+C).")
 
-    return summarize_rows(rows, fault_start_utc=fault_start_utc)
+    summary = summarize_rows(rows, fault_start_utc=fault_start_utc)
+    if missed_ticks:
+        print(f"Note: skipped {missed_ticks} overdue tick(s) to prevent burst catch-up.")
+    return summary
 
 
 def analyze_csv(csv_path: Path, fault_start_utc: str | None = None) -> dict[str, dict[str, Any]]:

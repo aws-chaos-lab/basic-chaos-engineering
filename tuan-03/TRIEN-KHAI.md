@@ -7,7 +7,7 @@ Tài liệu vận hành cho phiên chạy thử Tuần 3 trên AWS Learner Lab (
 - [ ] Xác nhận đúng vùng `us-east-1`, Account ID và ngân sách Learner Lab.
 - [ ] Dựng hạ tầng Multi-AZ (VPC 2 AZ, RDS PostgreSQL Multi-AZ private, S3, SSM Parameter Store `db-password` & `secret-key`, ALB + ASG `2/2/3`) dùng gói Végo `v1.1.1` (`tuan-02/web-week3.tar.gz`).
 - [ ] Bật **ASG Group Metrics** (*Auto Scaling Group → Monitoring → Enable group metrics collection*) để CloudWatch ghi `GroupInServiceInstances` và `GroupDesiredCapacity`.
-- [ ] Kiểm tra Security Group, quyền `LabRole` / `LabInstanceProfile` và chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`).
+- [ ] Kiểm tra Security Group, quyền `LabRole` / `LabInstanceProfile` (bao gồm `ssm:PutParameter` và `ssm:GetParameter` trên `/basic-chaos/locks/*` cho khóa chống chạy chồng chéo) và chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`).
 
 ## 2. Dựng CloudWatch Dashboard (Huy)
 
@@ -44,7 +44,7 @@ python tuan-03/scripts/probe_http.py `
 
 ## 4. Điều kiện an toàn & Dừng khẩn cấp
 
-- Toàn bộ script Lambda (`01–03`) mặc định `dry_run: true` và kiểm tra: đúng vùng `us-east-1`, đúng tag `Project`/`Owner`, đủ ≥ 2 target khỏe ở ≥ 2 AZ trước khi tiêm lỗi.
+- Toàn bộ script Lambda (`01–03`) yêu cầu biến môi trường `EXPECTED_ACCOUNT_ID` (ví dụ `790881789221`), mặc định `dry_run: true` (chỉ nhận kiểu boolean JSON `true`/`false`), khóa cố định vùng `us-east-1` và tag `Project`/`Owner` trên cả ASG lẫn EC2, đồng thời xác minh trực tiếp **ALB Target Group** còn ít nhất 1 target `healthy` bên ngoài tập mục tiêu và không có máy nào đang `Standby`/`Pending`/`Terminating`.
 - **Dừng ngay** bước tiêm lỗi tiếp theo nếu:
   - Toàn bộ target đều `Unhealthy` (0 target khỏe trên ALB), hoặc
   - Thời gian phục hồi vượt ngưỡng đã chốt trong [KE-HOACH.md](KE-HOACH.md).
@@ -52,13 +52,18 @@ python tuan-03/scripts/probe_http.py `
 
 ## 5. Payload chạy & Rollback cho 5 kịch bản
 
-> Tạo hàm Lambda Python 3.12 gắn `LabRole`, đặt **Timeout = 15s**, dán trực tiếp từng file script vào Console. Chạy test với `"dry_run": true` trước, xác nhận đúng mục tiêu rồi mới đổi `"dry_run": false`.
+> Tạo hàm Lambda Python 3.12 gắn `LabRole`, đặt **Timeout = 15s**, thêm biến môi trường `EXPECTED_ACCOUNT_ID=790881789221` (và tùy chọn `ASG_NAME=basic-chaos-asg`), dán trực tiếp từng file script vào Console. Chạy test với `"dry_run": true` trước, xác nhận đúng mục tiêu rồi mới đổi `"dry_run": false`.
+> **Mở khóa giữa hai kịch bản:** Mỗi lần inject sẽ tạo khóa SSM `/basic-chaos/locks/basic-chaos-asg` (`Overwrite=False`) và Lambda **không bao giờ tự xóa khóa** (kể cả khi rollback hoặc lỗi mạng lúc inject, tránh mất khóa khi AWS đã nhận lệnh). Trước khi xóa khóa để chạy kịch bản kế tiếp, xác nhận đủ 3 bước:
+> 1. Mọi lệnh SSM Run Command liên quan (tra bằng `ssm_command_id` hoặc lịch sử theo instance/thời điểm/`Comment`: `aws ssm list-commands --region us-east-1 --instance-id <INSTANCE_ID>`, kể cả khi `SendCommand` bị mất phản hồi) đều đã về trạng thái cuối (`Success`/`Failed`/`TimedOut`/`Cancelled`),
+> 2. ALB có đủ 2 target `Healthy` và ASG có đủ 2 máy `InService` ở 2 AZ,
+> 3. Xóa khóa và **chờ ít nhất 30 giây** (yêu cầu của AWS SSM `DeleteParameter`) trước khi tạo khóa lượt kế tiếp:
+>    `aws ssm delete-parameter --region us-east-1 --name /basic-chaos/locks/basic-chaos-asg`
 
 | ID | File script | Payload tiêm lỗi (Test Event) | Rollback / Khôi phục |
 | --- | --- | --- | --- |
 | **01** (Huy) | [lambda_chaos_01_stop_ec2.py](scripts/lambda_chaos_01_stop_ec2.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` | ASG tự thay máy mới. Nếu cần hủy sớm: `{"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}` |
 | **02** (Huy) | [lambda_chaos_02_ssm_stop_app.py](scripts/lambda_chaos_02_ssm_stop_app.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` | Chờ ALB đánh Unhealthy và ASG thay máy. Hủy sớm: `{"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}` |
-| **03** (Huy) | [lambda_chaos_03_az_standby.py](scripts/lambda_chaos_03_az_standby.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` *(giữ 2 phút)* | Chạy ngay object `rollback_payload` mà Lambda trả về (thoát `Standby` và khôi phục `MinSize=2, DesiredCapacity=2`) |
+| **03** (Huy) | [lambda_chaos_03_az_standby.py](scripts/lambda_chaos_03_az_standby.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` *(giữ 2 phút)* | Xác nhận instance đã vào `Standby`, sau đó chạy `rollback_payload` mà Lambda trả về (thoát `Standby`, nâng lại `MinSize` nếu cần mà không ghi đè scale-out; nếu trạng thái là `exiting_standby_pending` thì chạy kiểm tra lại đến khi `rolled_back`) |
 | **04** (Đạt) | *(Đạt bổ sung)* | Lambda `RDS RebootDBInstance` (`ForceFailover=True`) | Chờ RDS `Available`, kiểm tra vé cũ, tạo vé mới & idempotency |
 | **05** (Đạt) | *(Đạt bổ sung)* | SSM bật `slow-db.json` có TTL trên 1 EC2 | Xóa/tắt `slow-db.json` qua SSM hoặc chờ hết TTL |
 
