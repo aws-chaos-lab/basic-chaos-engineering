@@ -44,7 +44,7 @@ python tuan-03/scripts/probe_http.py `
 
 ## 4. Điều kiện an toàn & Dừng khẩn cấp
 
-- Toàn bộ script Lambda (`01–03`) yêu cầu biến môi trường `EXPECTED_ACCOUNT_ID` (ví dụ `790881789221`), mặc định `dry_run: true` (chỉ nhận kiểu boolean JSON `true`/`false`), khóa cố định vùng `us-east-1` và tag `Project`/`Owner` trên cả ASG lẫn EC2, đồng thời xác minh trực tiếp **ALB Target Group** còn ít nhất 1 target `healthy` bên ngoài tập mục tiêu và không có máy nào đang `Standby`/`Pending`/`Terminating`.
+- Toàn bộ script Lambda (`01–05`) yêu cầu biến môi trường `EXPECTED_ACCOUNT_ID` (ví dụ `790881789221`), mặc định `dry_run: true` (chỉ nhận kiểu boolean JSON `true`/`false`), khóa cố định vùng `us-east-1` và tag `Project`/`Owner` trên cả ASG lẫn EC2/RDS, đồng thời xác minh trực tiếp **ALB Target Group** còn ít nhất 1 target `healthy` bên ngoài tập mục tiêu (và đủ 2 target `healthy` trước khi kích hoạt RDS failover) và không có máy nào đang `Standby`/`Pending`/`Terminating`.
 - **Dừng ngay** bước tiêm lỗi tiếp theo nếu:
   - Toàn bộ target đều `Unhealthy` (0 target khỏe trên ALB), hoặc
   - Thời gian phục hồi vượt ngưỡng đã chốt trong [KE-HOACH.md](KE-HOACH.md).
@@ -64,8 +64,8 @@ python tuan-03/scripts/probe_http.py `
 | **01** (Huy) | [lambda_chaos_01_stop_ec2.py](scripts/lambda_chaos_01_stop_ec2.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` | ASG tự thay máy mới. Nếu cần hủy sớm: `{"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}` |
 | **02** (Huy) | [lambda_chaos_02_ssm_stop_app.py](scripts/lambda_chaos_02_ssm_stop_app.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` | Chờ ALB đánh Unhealthy và ASG thay máy. Hủy sớm: `{"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}` |
 | **03** (Huy) | [lambda_chaos_03_az_standby.py](scripts/lambda_chaos_03_az_standby.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "dry_run": false}` *(giữ 2 phút)* | Xác nhận instance đã vào `Standby`, sau đó chạy `rollback_payload` mà Lambda trả về (thoát `Standby`, nâng lại `MinSize` nếu cần mà không ghi đè scale-out; nếu trạng thái là `exiting_standby_pending` thì chạy kiểm tra lại đến khi `rolled_back`) |
-| **04** (Đạt) | *(Đạt bổ sung)* | Lambda `RDS RebootDBInstance` (`ForceFailover=True`) | Chờ RDS `Available`, kiểm tra vé cũ, tạo vé mới & idempotency |
-| **05** (Đạt) | *(Đạt bổ sung)* | SSM bật `slow-db.json` có TTL trên 1 EC2 | Xóa/tắt `slow-db.json` qua SSM hoặc chờ hết TTL |
+| **04** (Đạt) | [lambda_chaos_04_rds_failover.py](scripts/lambda_chaos_04_rds_failover.py) | `{"asg_name": "basic-chaos-asg", "db_identifier": "basic-chaos-pg", "dry_run": false}` | Không hủy ngang khi failover đang chạy. Theo dõi bằng `{"asg_name": "basic-chaos-asg", "db_identifier": "basic-chaos-pg", "action": "status", "duration_minutes": 30}` đến khi RDS `available`, sau đó kiểm tra vé cũ, tạo vé mới & idempotency |
+| **05** (Đạt) | [lambda_chaos_05_ssm_slow_db.py](scripts/lambda_chaos_05_ssm_slow_db.py) | `{"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "sleep_seconds": 2, "ttl_seconds": 120, "dry_run": false}` | Đợi hết TTL hoặc chạy ngay `rollback_payload` (`{"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}`) để xóa `/etc/event-tickets/slow-db.json` và xác nhận `/db` p95 hồi phục |
 
 ## 6. Kiểm thử local không cần AWS
 
