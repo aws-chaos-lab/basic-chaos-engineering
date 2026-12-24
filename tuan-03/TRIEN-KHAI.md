@@ -6,10 +6,10 @@ Tài liệu vận hành cho phiên chạy thử Tuần 3 trên AWS Learner Lab (
 
 - [ ] Xác nhận đúng vùng `us-east-1`, Account ID và ngân sách Learner Lab.
 - [ ] Chuẩn bị 2 điều kiện tiên quyết trước khi tạo stack (~2 phút):
-  1. Tạo 2 tham số **SSM Parameter Store (`SecureString`, `alias/aws/ssm`)**: `/basic-chaos/event-tickets/db-password` (mật khẩu PostgreSQL) và `/basic-chaos/event-tickets/secret-key` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+  1. Tạo 2 tham số **SSM Parameter Store (`SecureString`, `alias/aws/ssm`)**: `/basic-chaos/event-tickets/db-password` (mật khẩu PostgreSQL) và `/basic-chaos/event-tickets/secret-key` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`). **Giữ nguyên giá trị 2 tham số này trong suốt phiên lab** (không ghi đè khi stack đang chạy để EC2 thay thế trong Kịch bản 01–02 không lệch mật khẩu với RDS).
   2. Upload gói Végo `v1.1.1` (`tuan-02/web-week3.tar.gz`) lên S3 (ví dụ `s3://basic-chaos-vego-24110226/event-tickets/v1.1.1/web.tar.gz`, bật Block Public Access).
 - [ ] Triển khai 1 stack duy nhất bằng [ha-tang/full-stack.yaml](ha-tang/full-stack.yaml) (điền `TesterCidr` là IPv4 công cộng `/32` hiện tại và `AppArtifactS3Uri` nếu đổi bucket). Stack tự dựng toàn bộ: VPC 2 AZ, 3 tầng SG, RDS PostgreSQL Multi-AZ private (`MonitoringInterval: 0`, `DeletionPolicy: Delete`), Target Group, ALB, Launch Template (AL2023 + `LabInstanceProfile` + IMDSv2) và ASG `2/2/3` **đã bật sẵn Group Metrics**.
-- [ ] Sau khi stack `CREATE_COMPLETE` và 2 EC2 lên `InService`, chạy lệnh `init-db` 1 lần qua SSM Run Command trên 1 EC2 (xem mục 4 của `tuan-02/TRIEN-KHAI.md`), rồi chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`).
+- [ ] Sau khi stack `CREATE_COMPLETE`, chờ **đủ 2 EC2 của ASG ở 2 AZ đều `Online` trong SSM và `Healthy` trên Target Group** (vì `CREATE_COMPLETE`/`InService` có thể báo sớm khi `user-data` vẫn đang cài gói), sau đó chạy lệnh `init-db` 1 lần qua SSM Run Command trên 1 EC2 (xem mục 4 của `tuan-02/TRIEN-KHAI.md`), xác nhận `GET /health` và `GET /db` qua ALB đều trả `200`, rồi chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`) trước khi đo baseline.
 - [ ] Lấy sẵn 4 giá trị `AlbFullName`, `TargetGroupFullName`, `AsgName`, `RdsInstanceId` (và `AlbUrl`) ngay tại tab **Outputs** của CloudFormation stack để truyền vào `render_dashboard.py` và `probe_http.py`.
 
 ## 2. Dựng CloudWatch Dashboard (Huy)

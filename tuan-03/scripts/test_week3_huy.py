@@ -765,5 +765,48 @@ class TestScenario03(unittest.TestCase):
         self.assertEqual(ssm.delete_calls, 0)
 
 
+class TestFullStackTemplate(unittest.TestCase):
+    def test_parameter_patterns_reject_shell_injection_and_invalid_aws_names(self) -> None:
+        import re
+
+        tpl_path = Path(__file__).resolve().parent.parent / "ha-tang" / "full-stack.yaml"
+        text = tpl_path.read_text(encoding="utf-8")
+
+        def extract_pattern(param_name: str) -> re.Pattern[str]:
+            match = re.search(
+                rf"^  {re.escape(param_name)}:\s*\n(?:    [^\n]+\n)*?    AllowedPattern:\s*'([^']+)'",
+                text,
+                re.MULTILINE,
+            )
+            self.assertIsNotNone(match, f"AllowedPattern missing for {param_name}")
+            return re.compile(match.group(1))
+
+        s3_pat = extract_pattern("AppArtifactS3Uri")
+        self.assertIsNotNone(s3_pat.fullmatch("s3://basic-chaos-vego-24110226/event-tickets/v1.1.1/web.tar.gz"))
+        for bad_uri in (
+            "s3://bucket/team's-build.tar.gz",
+            "s3://bucket/a;id;.tar.gz",
+            "s3://bucket/$(whoami).tar.gz",
+            "s3://bucket/with space.tar.gz",
+            "s3://bucket/`id`.tar.gz",
+        ):
+            self.assertIsNone(s3_pat.fullmatch(bad_uri), f"Should reject unsafe URI: {bad_uri}")
+
+        db_pat = extract_pattern("DbInstanceIdentifier")
+        self.assertIsNotNone(db_pat.fullmatch("basic-chaos-pg"))
+        for bad_db in ("basic--pg", "basic-pg-", "-basic-pg", "Basic-pg"):
+            self.assertIsNone(db_pat.fullmatch(bad_db), f"Should reject invalid RDS ID: {bad_db}")
+
+        alb_pat = extract_pattern("AlbName")
+        self.assertIsNotNone(alb_pat.fullmatch("basic-chaos-alb"))
+        for bad_alb in ("internal-alb", "-alb", "alb-"):
+            self.assertIsNone(alb_pat.fullmatch(bad_alb), f"Should reject invalid ALB name: {bad_alb}")
+
+        tg_pat = extract_pattern("TargetGroupName")
+        self.assertIsNotNone(tg_pat.fullmatch("basic-chaos-tg"))
+        for bad_tg in ("-tg", "tg-"):
+            self.assertIsNone(tg_pat.fullmatch(bad_tg), f"Should reject invalid TG name: {bad_tg}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -31,8 +31,8 @@ Parameters:
     Type: String
     Default: s3://basic-chaos-vego-24110226/event-tickets/v1.1.1/web.tar.gz
     Description: S3 URI of the packaged Végo v1.1.1 tarball uploaded before stack creation.
-    AllowedPattern: '^s3://[a-z0-9.-]+/.+\.tar\.gz$'
-    ConstraintDescription: Must be a valid s3://<bucket>/<key>.tar.gz URI.
+    AllowedPattern: '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9._/-]+\.tar\.gz$'
+    ConstraintDescription: Must be a safe s3://<bucket>/<key>.tar.gz URI using only alphanumeric, dot, underscore, hyphen, and slash characters.
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -49,7 +49,9 @@ Parameters:
   DbInstanceIdentifier:
     Type: String
     Default: basic-chaos-pg
-    AllowedPattern: '[a-z][a-z0-9-]{0,62}'
+    MaxLength: 63
+    AllowedPattern: '^[a-z]([a-z0-9]|-[a-z0-9])*$'
+    ConstraintDescription: Start with a lowercase letter, use lowercase letters/digits/single hyphens, and do not end with a hyphen.
     Description: RDS PostgreSQL DB instance identifier.
   DbInstanceClass:
     Type: String
@@ -67,11 +69,15 @@ Parameters:
   AlbName:
     Type: String
     Default: basic-chaos-alb
-    AllowedPattern: '[A-Za-z0-9-]{1,32}'
+    MaxLength: 32
+    AllowedPattern: '^(?!internal-)[A-Za-z0-9]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$'
+    ConstraintDescription: 1-32 alphanumeric/hyphen characters, cannot start/end with hyphen or start with internal-.
   TargetGroupName:
     Type: String
     Default: basic-chaos-tg
-    AllowedPattern: '[A-Za-z0-9-]{1,32}'
+    MaxLength: 32
+    AllowedPattern: '^[A-Za-z0-9]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$'
+    ConstraintDescription: 1-32 alphanumeric/hyphen characters, cannot start or end with a hyphen.
   AsgName:
     Type: String
     Default: basic-chaos-asg
@@ -388,6 +394,8 @@ Resources:
         - {Key: Owner, Value: !Ref Owner}
 
   AlbListener:
+    # Learner Lab demo uses HTTP:80 restricted to TesterCidr (/32) because ACM custom domains are unavailable.
+    # For production or custom domains, use HTTPS:443 with ACM and set TICKETS_COOKIE_SECURE='1' (see tuan-02/TRIEN-KHAI.md).
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
       LoadBalancerArn: !Ref ApplicationLoadBalancer
