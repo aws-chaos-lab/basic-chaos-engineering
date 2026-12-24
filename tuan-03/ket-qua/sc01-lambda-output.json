@@ -1,0 +1,15 @@
+{
+  "run_id": "sc01-400f6c0b",
+  "timestamp_utc": "2026-12-24T08:09:12Z",
+  "scenario": "01-stop-ec2",
+  "action": "inject",
+  "dry_run": false,
+  "account_id": "790881789221",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "target_instance_id": "i-0bbfa5dd3ea668727",
+  "target_az": "us-east-1b",
+  "healthy_before": 2,
+  "status": "stopped",
+  "rollback_hint": "ASG will replace i-0bbfa5dd3ea668727; emergency restart: action='rollback', target_instance_id='i-0bbfa5dd3ea668727'"
+}
