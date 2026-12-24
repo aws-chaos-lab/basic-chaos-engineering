@@ -2,12 +2,15 @@
 
 Tài liệu vận hành cho phiên chạy thử Tuần 3 trên AWS Learner Lab (`us-east-1`, tag `Project=basic-chaos-engineering`, `Owner=24110226-24110195`).
 
-## 1. Chuẩn bị đầu phiên (Preflight)
+## 1. Chuẩn bị đầu phiên (Preflight — 1-Click CloudFormation)
 
 - [ ] Xác nhận đúng vùng `us-east-1`, Account ID và ngân sách Learner Lab.
-- [ ] Dựng hạ tầng Multi-AZ (VPC 2 AZ, RDS PostgreSQL Multi-AZ private, S3, SSM Parameter Store `db-password` & `secret-key`, ALB + ASG `2/2/3`) dùng gói Végo `v1.1.1` (`tuan-02/web-week3.tar.gz`).
-- [ ] Bật **ASG Group Metrics** (*Auto Scaling Group → Monitoring → Enable group metrics collection*) để CloudWatch ghi `GroupInServiceInstances` và `GroupDesiredCapacity`.
-- [ ] Kiểm tra Security Group, quyền `LabRole` / `LabInstanceProfile` (bao gồm `ssm:PutParameter` và `ssm:GetParameter` trên `/basic-chaos/locks/*` cho khóa chống chạy chồng chéo) và chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`).
+- [ ] Chuẩn bị 2 điều kiện tiên quyết trước khi tạo stack (~2 phút):
+  1. Tạo 2 tham số **SSM Parameter Store (`SecureString`, `alias/aws/ssm`)**: `/basic-chaos/event-tickets/db-password` (mật khẩu PostgreSQL) và `/basic-chaos/event-tickets/secret-key` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+  2. Upload gói Végo `v1.1.1` (`tuan-02/web-week3.tar.gz`) lên S3 (ví dụ `s3://basic-chaos-vego-24110226/event-tickets/v1.1.1/web.tar.gz`, bật Block Public Access).
+- [ ] Triển khai 1 stack duy nhất bằng [ha-tang/full-stack.yaml](ha-tang/full-stack.yaml) (điền `TesterCidr` là IPv4 công cộng `/32` hiện tại và `AppArtifactS3Uri` nếu đổi bucket). Stack tự dựng toàn bộ: VPC 2 AZ, 3 tầng SG, RDS PostgreSQL Multi-AZ private (`MonitoringInterval: 0`, `DeletionPolicy: Delete`), Target Group, ALB, Launch Template (AL2023 + `LabInstanceProfile` + IMDSv2) và ASG `2/2/3` **đã bật sẵn Group Metrics**.
+- [ ] Sau khi stack `CREATE_COMPLETE` và 2 EC2 lên `InService`, chạy lệnh `init-db` 1 lần qua SSM Run Command trên 1 EC2 (xem mục 4 của `tuan-02/TRIEN-KHAI.md`), rồi chạy Lambda chỉ đọc `tuan-02/lambda_check_targets.py` (`ready: true`).
+- [ ] Lấy sẵn 4 giá trị `AlbFullName`, `TargetGroupFullName`, `AsgName`, `RdsInstanceId` (và `AlbUrl`) ngay tại tab **Outputs** của CloudFormation stack để truyền vào `render_dashboard.py` và `probe_http.py`.
 
 ## 2. Dựng CloudWatch Dashboard (Huy)
 
@@ -76,5 +79,5 @@ python -m unittest discover -s tuan-03/scripts -p "test_*.py" -v
 ## 7. Dọn tài nguyên cuối phiên
 
 - [ ] Lưu đầy đủ JSON dashboard, CSV baseline/kịch bản và ảnh minh chứng (Account ID, Region, thời gian) vào `tuan-03/`.
-- [ ] Xóa tài nguyên theo thứ tự: `ASG` → `ALB / Target Group` → `CloudWatch Dashboard` → `Lambda` → `RDS / Snapshot` → `Launch Template / S3 / SSM` → `CloudFormation stack`.
-- [ ] Chụp ảnh xác nhận stack `DELETE_COMPLETE` và ngân sách Learner Lab, cập nhật [WORKLOG.md](../WORKLOG.md).
+- [ ] Xóa **CloudWatch Dashboard**, các hàm **Lambda** thử nghiệm và khóa SSM `/basic-chaos/locks/*` (nếu còn), sau đó xóa 1 lần duy nhất **CloudFormation stack** (`full-stack.yaml` tự dọn ASG → EC2 → ALB/TG → RDS không tạo final snapshot → VPC). Nếu dựng thủ công thì xóa theo thứ tự: `ASG` → `ALB / Target Group` → `RDS (bỏ tick Create final snapshot)` → `Launch Template` → `CloudFormation stack mạng`.
+- [ ] Kiểm tra lại **RDS → Snapshots**, **EC2 → Volumes/EIPs** trống hoàn toàn, chụp ảnh xác nhận stack `DELETE_COMPLETE` và ngân sách Learner Lab, cập nhật [WORKLOG.md](../WORKLOG.md).

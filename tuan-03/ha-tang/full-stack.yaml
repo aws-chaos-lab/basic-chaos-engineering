@@ -1,0 +1,590 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Week 3 unified Learner Lab stack for Basic Chaos Engineering:
+  VPC 2 AZ, 3-tier Security Groups, RDS PostgreSQL Multi-AZ (private),
+  ALB + Target Group, Launch Template (AL2023 + Végo v1.1.1), and ASG (2/2/3) with Group Metrics.
+
+Parameters:
+  Project:
+    Type: String
+    Default: basic-chaos-engineering
+    AllowedPattern: '[A-Za-z0-9._-]{1,64}'
+  Owner:
+    Type: String
+    Default: '24110226-24110195'
+    Description: Student IDs or group code for the Owner tag.
+    AllowedPattern: '[A-Za-z0-9._-]{1,64}'
+  AzA:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-1a
+    Description: First Availability Zone in the selected Region.
+  AzB:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-1b
+    Description: Second Availability Zone, different from AzA.
+  TesterCidr:
+    Type: String
+    Description: Public IPv4 address of the tester followed by /32.
+    AllowedPattern: '((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/32'
+    ConstraintDescription: Use a valid IPv4 host CIDR ending in /32.
+  AppArtifactS3Uri:
+    Type: String
+    Default: s3://basic-chaos-vego-24110226/event-tickets/v1.1.1/web.tar.gz
+    Description: S3 URI of the packaged Végo v1.1.1 tarball uploaded before stack creation.
+    AllowedPattern: '^s3://[a-z0-9.-]+/.+\.tar\.gz$'
+    ConstraintDescription: Must be a valid s3://<bucket>/<key>.tar.gz URI.
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 x86_64 AMI resolved automatically via SSM.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t2.micro]
+    Description: EC2 instance type for app targets.
+  InstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+    Description: Pre-existing Learner Lab EC2 instance profile name.
+  DbInstanceIdentifier:
+    Type: String
+    Default: basic-chaos-pg
+    AllowedPattern: '[a-z][a-z0-9-]{0,62}'
+    Description: RDS PostgreSQL DB instance identifier.
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues: [db.t4g.micro, db.t3.micro]
+    Description: RDS instance class allowed in Learner Lab.
+  DbName:
+    Type: String
+    Default: eventtickets
+    AllowedPattern: '[A-Za-z][A-Za-z0-9_]{0,62}'
+  DbUsername:
+    Type: String
+    Default: ticketadmin
+    AllowedPattern: '[A-Za-z][A-Za-z0-9_]{0,62}'
+  AlbName:
+    Type: String
+    Default: basic-chaos-alb
+    AllowedPattern: '[A-Za-z0-9-]{1,32}'
+  TargetGroupName:
+    Type: String
+    Default: basic-chaos-tg
+    AllowedPattern: '[A-Za-z0-9-]{1,32}'
+  AsgName:
+    Type: String
+    Default: basic-chaos-asg
+    AllowedPattern: '[A-Za-z0-9._-]{1,64}'
+
+Rules:
+  DifferentZones:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref AzA, !Ref AzB]]
+        AssertDescription: Choose two distinct Availability Zones.
+
+Resources:
+  # =========================================================================
+  # 1. Network Layer (VPC, 4 Subnets across 2 AZs, Route Tables, 3-Tier SGs)
+  # =========================================================================
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-vpc'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-igw'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-public-rt'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  PublicInternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRoutes
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PrivateRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-db-rt'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzA
+      CidrBlock: 10.42.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-PublicA'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  PublicARouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicA
+      RouteTableId: !Ref PublicRoutes
+
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzB
+      CidrBlock: 10.42.2.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-PublicB'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  PublicBRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicB
+      RouteTableId: !Ref PublicRoutes
+
+  DbA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzA
+      CidrBlock: 10.42.11.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-DbA'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  DbARouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref DbA
+      RouteTableId: !Ref PrivateRoutes
+
+  DbB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AzB
+      CidrBlock: 10.42.12.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-DbB'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  DbBRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref DbB
+      RouteTableId: !Ref PrivateRoutes
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTP from the tester to the ALB, then HTTP to the app.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref TesterCidr
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          DestinationSecurityGroupId: !Ref AppSecurityGroup
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-alb-sg'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: App EC2 targets behind ALB with outbound DNS, package, SSM, NTP, and RDS access.
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: udp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 0.0.0.0/0
+          Description: DNS UDP lookups from EC2
+        - IpProtocol: tcp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 0.0.0.0/0
+          Description: DNS TCP fallback from EC2
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: HTTP package repositories
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS for SSM Agent, S3, Parameter Store, and pip
+        - IpProtocol: udp
+          FromPort: 123
+          ToPort: 123
+          CidrIp: 0.0.0.0/0
+          Description: NTP clock sync for AWS API request signing
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          DestinationSecurityGroupId: !Ref DbSecurityGroup
+          Description: PostgreSQL queries to RDS security group
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-app-sg'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  AppIngressFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref AppSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL from app targets.
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-db-sg'}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  DbIngressFromApp:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DbSecurityGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref AppSecurityGroup
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private database subnets in two Availability Zones.
+      SubnetIds: [!Ref DbA, !Ref DbB]
+      Tags:
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  # =========================================================================
+  # 2. Data Layer (Private RDS PostgreSQL Multi-AZ)
+  #    Requires SSM SecureString /basic-chaos/event-tickets/db-password
+  # =========================================================================
+  AppDatabase:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Ref DbInstanceIdentifier
+      Engine: postgres
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: true
+      PubliclyAccessible: false
+      DBName: !Ref DbName
+      MasterUsername: !Ref DbUsername
+      MasterUserPassword: '{{resolve:ssm-secure:/basic-chaos/event-tickets/db-password}}'
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DbSecurityGroup
+      BackupRetentionPeriod: 0
+      MonitoringInterval: 0
+      EnablePerformanceInsights: false
+      DeletionProtection: false
+      Tags:
+        - {Key: Name, Value: !Ref DbInstanceIdentifier}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  # =========================================================================
+  # 3. Load Balancing Layer (Target Group + Internet-Facing ALB)
+  # =========================================================================
+  AppTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Ref TargetGroupName
+      VpcId: !Ref Vpc
+      Port: 8080
+      Protocol: HTTP
+      TargetType: instance
+      HealthCheckEnabled: true
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: traffic-port
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: '200'
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+      Tags:
+        - {Key: Name, Value: !Ref TargetGroupName}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: GatewayAttachment
+    Properties:
+      Name: !Ref AlbName
+      Scheme: internet-facing
+      Type: application
+      IpAddressType: ipv4
+      Subnets:
+        - !Ref PublicA
+        - !Ref PublicB
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+      Tags:
+        - {Key: Name, Value: !Ref AlbName}
+        - {Key: Project, Value: !Ref Project}
+        - {Key: Owner, Value: !Ref Owner}
+
+  AlbListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref AppTargetGroup
+
+  # =========================================================================
+  # 4. Compute Layer (Launch Template + ASG 2/2/3 with Group Metrics)
+  #    Requires SSM SecureString /basic-chaos/event-tickets/secret-key
+  # =========================================================================
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    DependsOn: AppDatabase
+    Properties:
+      LaunchTemplateName: !Sub '${AWS::StackName}-lt'
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Name: !Ref InstanceProfileName
+        SecurityGroupIds:
+          - !Ref AppSecurityGroup
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - {Key: Name, Value: !Sub '${AWS::StackName}-app'}
+              - {Key: Project, Value: !Ref Project}
+              - {Key: Owner, Value: !Ref Owner}
+          - ResourceType: volume
+            Tags:
+              - {Key: Name, Value: !Sub '${AWS::StackName}-app-vol'}
+              - {Key: Project, Value: !Ref Project}
+              - {Key: Owner, Value: !Ref Owner}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+
+            AWS_REGION='${AWS::Region}'
+            APP_ARTIFACT='${AppArtifactS3Uri}'
+            DB_HOST='${AppDatabase.Endpoint.Address}'
+            DB_NAME='${DbName}'
+            DB_USER='${DbUsername}'
+            DB_PASSWORD_PARAMETER='/basic-chaos/event-tickets/db-password'
+            SECRET_KEY_PARAMETER='/basic-chaos/event-tickets/secret-key'
+            TICKETS_COOKIE_SECURE='0'
+
+            export AWS_REGION
+            export AWS_DEFAULT_REGION="$AWS_REGION"
+            app_dir='/opt/event-tickets'
+            config_dir='/etc/event-tickets'
+            work_dir=$(mktemp -d)
+            trap 'rm -f -- "$work_dir/web.tar.gz" "$work_dir/rds-ca.pem"; rmdir -- "$work_dir"' EXIT
+
+            dnf install -y python3.12 python3.12-pip awscli-2
+            systemctl enable --now amazon-ssm-agent
+            if ! id eventtickets >/dev/null 2>&1; then
+              useradd --system --user-group --no-create-home --shell /sbin/nologin eventtickets
+            fi
+            install -d -m 0755 "$app_dir"
+            install -d -m 0750 -o root -g eventtickets "$config_dir"
+
+            aws s3 cp "$APP_ARTIFACT" "$work_dir/web.tar.gz" --only-show-errors
+            tar -xzf "$work_dir/web.tar.gz" --no-same-owner -C "$app_dir"
+            python3.12 -m venv "$app_dir/.venv"
+            "$app_dir/.venv/bin/pip" install --disable-pip-version-check -r "$app_dir/requirements.txt"
+
+            curl --fail --silent --show-error --retry 3 \
+              https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$work_dir/rds-ca.pem"
+            install -m 0644 "$work_dir/rds-ca.pem" "$config_dir/rds-ca.pem"
+            install -m 0640 -o root -g eventtickets /dev/null "$config_dir/db-password"
+            aws ssm get-parameter --name "$DB_PASSWORD_PARAMETER" --with-decryption \
+              --query 'Parameter.Value' --output text > "$config_dir/db-password"
+            install -m 0640 -o root -g eventtickets /dev/null "$config_dir/secret-key"
+            aws ssm get-parameter --name "$SECRET_KEY_PARAMETER" --with-decryption \
+              --query 'Parameter.Value' --output text > "$config_dir/secret-key"
+
+            cat > "$config_dir/app.env" <<EOF
+            PGHOST=$DB_HOST
+            PGPORT=5432
+            PGDATABASE=$DB_NAME
+            PGUSER=$DB_USER
+            PGSSLMODE=verify-full
+            PGSSLROOTCERT=$config_dir/rds-ca.pem
+            DB_PASSWORD_FILE=$config_dir/db-password
+            SECRET_KEY_FILE=$config_dir/secret-key
+            TICKETS_COOKIE_SECURE=$TICKETS_COOKIE_SECURE
+            EOF
+            chmod 0640 "$config_dir/app.env"
+
+            cat > /etc/systemd/system/event-tickets.service <<'EOF'
+            [Unit]
+            Description=Flask event ticket registration
+            Wants=network-online.target
+            After=network-online.target
+
+            [Service]
+            User=eventtickets
+            Group=eventtickets
+            WorkingDirectory=/opt/event-tickets
+            EnvironmentFile=/etc/event-tickets/app.env
+            ExecStart=/opt/event-tickets/.venv/bin/gunicorn --bind 0.0.0.0:8080 --workers 2 --threads 2 --timeout 10 app:app
+            Restart=on-failure
+            RestartSec=3
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+            systemctl daemon-reload
+            systemctl enable --now event-tickets.service
+
+  AppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - AlbListener
+      - AppDatabase
+    Properties:
+      AutoScalingGroupName: !Ref AsgName
+      VPCZoneIdentifier:
+        - !Ref PublicA
+        - !Ref PublicB
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+      MinSize: '2'
+      DesiredCapacity: '2'
+      MaxSize: '3'
+      TargetGroupARNs:
+        - !Ref AppTargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      MetricsCollection:
+        - Granularity: 1Minute
+          Metrics:
+            - GroupMinSize
+            - GroupMaxSize
+            - GroupDesiredCapacity
+            - GroupInServiceInstances
+            - GroupPendingInstances
+            - GroupStandbyInstances
+            - GroupTerminatingInstances
+            - GroupTotalInstances
+      Tags:
+        - {Key: Name, Value: !Sub '${AWS::StackName}-app', PropagateAtLaunch: true}
+        - {Key: Project, Value: !Ref Project, PropagateAtLaunch: true}
+        - {Key: Owner, Value: !Ref Owner, PropagateAtLaunch: true}
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+  PublicSubnetAId:
+    Value: !Ref PublicA
+  PublicSubnetBId:
+    Value: !Ref PublicB
+  DbSubnetAId:
+    Value: !Ref DbA
+  DbSubnetBId:
+    Value: !Ref DbB
+  AzA:
+    Value: !Ref AzA
+  AzB:
+    Value: !Ref AzB
+  AlbSecurityGroupId:
+    Value: !Ref AlbSecurityGroup
+  AppSecurityGroupId:
+    Value: !Ref AppSecurityGroup
+  DbSecurityGroupId:
+    Value: !Ref DbSecurityGroup
+  DbSubnetGroupName:
+    Value: !Ref DbSubnetGroup
+  AlbDnsName:
+    Value: !GetAtt ApplicationLoadBalancer.DNSName
+  AlbUrl:
+    Value: !Sub 'http://${ApplicationLoadBalancer.DNSName}'
+  AlbFullName:
+    Description: Use directly with render_dashboard.py --alb
+    Value: !GetAtt ApplicationLoadBalancer.LoadBalancerFullName
+  TargetGroupFullName:
+    Description: Use directly with render_dashboard.py --tg
+    Value: !GetAtt AppTargetGroup.TargetGroupFullName
+  AsgName:
+    Description: Use directly with render_dashboard.py --asg
+    Value: !Ref AppAutoScalingGroup
+  RdsInstanceId:
+    Description: Use directly with render_dashboard.py --rds
+    Value: !Ref AppDatabase
+  RdsEndpoint:
+    Value: !GetAtt AppDatabase.Endpoint.Address
