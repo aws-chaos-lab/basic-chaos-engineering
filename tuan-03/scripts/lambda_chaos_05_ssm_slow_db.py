@@ -1,16 +1,18 @@
 """Chaos Scenario 05: Inject TTL-guarded slow DB query mode on one EC2 via SSM.
 
-Writes /etc/event-tickets/slow-db.json (read by Vego v1.1.1 /db endpoint) on one
-EC2 instance in the ASG, while keeping /health and the other EC2 healthy.
+Writes /etc/event-tickets/slow-db.json (0640 root:eventtickets, preserving
+/etc/event-tickets 0750 root:eventtickets) on one EC2 instance in the ASG,
+while keeping /health and the other EC2 healthy.
 
 Paste directly into AWS Lambda Console (Python 3.12, LabRole, timeout >= 15s).
 Set Lambda env var EXPECTED_ACCOUNT_ID=<your-aws-account-id> (e.g. 790881789221).
+Optionally set ASG_NAME=basic-chaos-asg to pin the target ASG.
 Defaults to dry_run=True; set JSON boolean "dry_run": false to execute.
 
 Example inject event:
   {"asg_name": "basic-chaos-asg", "target_az": "us-east-1b", "sleep_seconds": 2, "ttl_seconds": 120, "dry_run": false}
-Example rollback event (remove control file immediately):
-  {"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "dry_run": false}
+Example rollback event (use rollback_payload returned by inject):
+  {"asg_name": "basic-chaos-asg", "action": "rollback", "target_instance_id": "i-...", "inject_run_id": "sc05-...", "inject_command_id": "cmd-...", "dry_run": false}
 """
 
 from __future__ import annotations
@@ -25,15 +27,18 @@ from typing import Any
 DEFAULT_REGION = "us-east-1"
 DEFAULT_PROJECT = "basic-chaos-engineering"
 DEFAULT_OWNER = "24110226-24110195"
+SCENARIO_NAME = "05-ssm-slow-db"
 CONTROL_FILE_DIR = "/etc/event-tickets"
 CONTROL_FILE_PATH = "/etc/event-tickets/slow-db.json"
-CONTROL_FILE_TMP = "/etc/event-tickets/slow-db.json.tmp"
+CONTROL_FILE_OWNER = "root:eventtickets"
+CONTROL_FILE_MODE = "0640"
 DEFAULT_SLEEP_SECONDS = 2.0
 MAX_SLEEP_SECONDS = 10.0
 DEFAULT_TTL_SECONDS = 120
 MIN_TTL_SECONDS = 10
 MAX_TTL_SECONDS = 600
 LOCK_TTL_SECONDS = 300
+TERMINAL_SSM_STATUSES = frozenset({"Success", "Failed", "TimedOut", "Cancelled"})
 
 
 def _utc_now() -> datetime:
@@ -114,24 +119,49 @@ def _acquire_asg_lock(
     )
 
 
-def _read_lock_target_ids(ssm_client: Any, asg_name: str) -> tuple[list[str], str | None]:
+def _read_verified_lock(ssm_client: Any, asg_name: str) -> dict[str, Any]:
     name = _lock_param_name(asg_name)
     try:
         raw = ssm_client.get_parameter(Name=name).get("Parameter", {}).get("Value", "")
     except Exception as exc:
         code = getattr(exc, "response", {}).get("Error", {}).get("Code", "")
         if code == "ParameterNotFound" or "ParameterNotFound" in type(exc).__name__:
-            return [], None
-        return [], f"WARNING: failed to read {name} ({exc}); keep lock and verify ALL ASG instances before deleting"
+            raise RuntimeError(
+                f"Safety stop: active chaos lock {name} not found; refusing to run rollback without a matching Scenario 05 run"
+            ) from exc
+        raise RuntimeError(f"Safety stop: failed to read chaos lock {name}: {exc}") from exc
     try:
         meta = json.loads(raw)
     except Exception as exc:
-        return [], f"WARNING: malformed lock JSON in {name} ({exc}); keep lock and verify ALL ASG instances before deleting"
-    if not isinstance(meta, dict) or not isinstance(meta.get("target_ids"), list) or not meta["target_ids"] or not all(
-        isinstance(x, str) and x for x in meta["target_ids"]
+        raise RuntimeError(f"Safety stop: malformed chaos lock JSON in {name}: {exc}") from exc
+    if (
+        not isinstance(meta, dict)
+        or not isinstance(meta.get("run_id"), str)
+        or not meta["run_id"]
+        or not isinstance(meta.get("scenario"), str)
+        or not isinstance(meta.get("target_ids"), list)
+        or not meta["target_ids"]
+        or not all(isinstance(x, str) and x for x in meta["target_ids"])
     ):
-        return [], f"WARNING: invalid target_ids in {name}; keep lock and verify ALL ASG instances before deleting"
-    return list(meta["target_ids"]), None
+        raise RuntimeError(f"Safety stop: invalid chaos lock metadata schema in {name}")
+    return meta
+
+
+def _require_inject_command_terminal(ssm_client: Any, command_id: str, instance_id: str) -> str:
+    try:
+        resp = ssm_client.get_command_invocation(CommandId=command_id, InstanceId=instance_id)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Safety stop: inject SSM command {command_id} on {instance_id} is not yet queryable/completed ({exc}); "
+            f"wait for inject delivery before sending rollback"
+        ) from exc
+    status = str(resp.get("Status") or "")
+    if status not in TERMINAL_SSM_STATUSES:
+        raise RuntimeError(
+            f"Safety stop: inject SSM command {command_id} on {instance_id} is still '{status}'; "
+            f"wait until it reaches a terminal state ({'/'.join(sorted(TERMINAL_SSM_STATUSES))}) before rollback"
+        )
+    return status
 
 
 def _lock_cleanup_guidance(asg_name: str, instance_ids: list[str], warning: str | None = None) -> str:
@@ -220,7 +250,11 @@ def run_scenario_05(
     pinned_project = project or os.environ.get("PROJECT") or DEFAULT_PROJECT
     pinned_owner = owner or os.environ.get("OWNER") or DEFAULT_OWNER
     pinned_account = expected_account_id if expected_account_id is not None else os.environ.get("EXPECTED_ACCOUNT_ID", "")
-    asg_name = str(os.environ.get("ASG_NAME") or payload.get("asg_name") or "")
+    env_asg = os.environ.get("ASG_NAME", "")
+    payload_asg = str(payload.get("asg_name") or "")
+    if env_asg and payload_asg and payload_asg != env_asg:
+        raise ValueError(f"ASG guardrail failed: payload asg_name '{payload_asg}' does not match pinned '{env_asg}'")
+    asg_name = env_asg or payload_asg
 
     if "control_file" in payload and payload["control_file"] != CONTROL_FILE_PATH:
         raise ValueError(f"Only {CONTROL_FILE_PATH} is permitted")
@@ -242,7 +276,7 @@ def run_scenario_05(
     base_result: dict[str, Any] = {
         "run_id": run_id,
         "timestamp_utc": _iso_utc(),
-        "scenario": "05-ssm-slow-db",
+        "scenario": SCENARIO_NAME,
         "action": action,
         "dry_run": dry_run,
         "account_id": account_id,
@@ -253,13 +287,36 @@ def run_scenario_05(
 
     if action == "rollback":
         target_id = str(payload.get("target_instance_id") or "")
+        inject_run_id = str(payload.get("inject_run_id") or "")
+        inject_command_id = str(payload.get("inject_command_id") or "")
         if not target_id or target_id not in asg_ids:
             raise ValueError(f"target_instance_id must be a member of {asg_name}")
+        if not inject_run_id:
+            raise ValueError("inject_run_id is required for rollback to match the active chaos lock")
+        if not inject_command_id:
+            raise ValueError("inject_command_id is required for rollback to verify inject command delivery")
+
+        lock_meta = _read_verified_lock(ssm_client, asg_name)
+        if lock_meta["scenario"] != SCENARIO_NAME:
+            raise RuntimeError(
+                f"Safety stop: active chaos lock belongs to scenario '{lock_meta['scenario']}', not '{SCENARIO_NAME}'"
+            )
+        if lock_meta["run_id"] != inject_run_id:
+            raise RuntimeError(
+                f"Safety stop: inject_run_id '{inject_run_id}' does not match active lock run_id '{lock_meta['run_id']}'"
+            )
+        if target_id not in lock_meta["target_ids"]:
+            raise RuntimeError(
+                f"Safety stop: target_instance_id '{target_id}' is not in active lock target_ids {lock_meta['target_ids']}"
+            )
+
         _verify_ec2_tags(ec2_client, target_id, pinned_project, pinned_owner)
         _require_ssm_online(ssm_client, target_id)
+        inject_cmd_status = _require_inject_command_terminal(ssm_client, inject_command_id, target_id)
+
         commands = [
             "set -e",
-            f"rm -f -- {CONTROL_FILE_PATH} {CONTROL_FILE_TMP}",
+            f"rm -f -- {CONTROL_FILE_PATH}",
             f"test ! -e {CONTROL_FILE_PATH}",
         ]
         command_id = None
@@ -267,19 +324,21 @@ def run_scenario_05(
             resp = ssm_client.send_command(
                 InstanceIds=[target_id],
                 DocumentName="AWS-RunShellScript",
-                Comment=f"Chaos {run_id} rollback: remove {CONTROL_FILE_PATH}",
+                Comment=f"Chaos {run_id} rollback (for {inject_run_id}): remove {CONTROL_FILE_PATH}",
                 Parameters={"commands": commands},
             )
             command_id = resp["Command"]["CommandId"]
-        locked_ids, lock_warning = _read_lock_target_ids(ssm_client, asg_name)
-        audit_ids = sorted({target_id, *(locked_ids if not lock_warning else asg_ids)})
+        audit_ids = sorted({target_id, *lock_meta["target_ids"]})
         return {
             **base_result,
             "target_instance_id": target_id,
+            "inject_run_id": inject_run_id,
+            "inject_command_id": inject_command_id,
+            "inject_command_status": inject_cmd_status,
             "ssm_command_id": command_id,
             "commands": commands,
             "status": "dry_run" if dry_run else "sent",
-            "lock_cleanup_hint": _lock_cleanup_guidance(asg_name, audit_ids, warning=lock_warning),
+            "lock_cleanup_hint": _lock_cleanup_guidance(asg_name, audit_ids),
         }
 
     if action != "inject":
@@ -323,16 +382,27 @@ def run_scenario_05(
     control_json = json.dumps({"sleep_seconds": sleep_seconds, "expires_at": expires_at})
     commands = [
         "set -e",
-        f"install -d -m 755 {CONTROL_FILE_DIR}",
-        f"printf '%s\\n' '{control_json}' > {CONTROL_FILE_TMP}",
-        f"chmod 644 {CONTROL_FILE_TMP}",
-        f"mv -f -- {CONTROL_FILE_TMP} {CONTROL_FILE_PATH}",
+        f"test -d {CONTROL_FILE_DIR}",
+        f"control=$(mktemp {CONTROL_FILE_DIR}/.slow-db.XXXXXX)",
+        "trap 'rm -f -- \"$control\"' EXIT",
+        f"printf '%s\\n' '{control_json}' > \"$control\"",
+        f"chown {CONTROL_FILE_OWNER} \"$control\"",
+        f"chmod {CONTROL_FILE_MODE} \"$control\"",
+        f"mv -f -- \"$control\" {CONTROL_FILE_PATH}",
+        "trap - EXIT",
         f"cat -- {CONTROL_FILE_PATH}",
     ]
 
     command_id = None
     if not dry_run:
-        _acquire_asg_lock(ssm_client, asg_name, run_id, "05-ssm-slow-db", [target_id], ttl_s=max(LOCK_TTL_SECONDS, ttl_seconds + 60))
+        _acquire_asg_lock(
+            ssm_client,
+            asg_name,
+            run_id,
+            SCENARIO_NAME,
+            [target_id],
+            ttl_s=max(LOCK_TTL_SECONDS, ttl_seconds + 60),
+        )
         try:
             resp = ssm_client.send_command(
                 InstanceIds=[target_id],
@@ -362,6 +432,8 @@ def run_scenario_05(
             "asg_name": asg_name,
             "action": "rollback",
             "target_instance_id": target_id,
+            "inject_run_id": run_id,
+            "inject_command_id": command_id,
             "dry_run": False,
         },
         "lock_cleanup_hint": _lock_cleanup_guidance(asg_name, [target_id]),

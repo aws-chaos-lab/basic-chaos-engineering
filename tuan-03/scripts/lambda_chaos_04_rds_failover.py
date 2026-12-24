@@ -1,14 +1,16 @@
 """Chaos Scenario 04: Trigger RDS Multi-AZ ForceFailover via RebootDBInstance.
 
 Paste directly into AWS Lambda Console (Python 3.12, LabRole, timeout >= 15s).
-Set Lambda env var EXPECTED_ACCOUNT_ID=<your-aws-account-id> (e.g. 790881789221).
-Optionally set ASG_NAME=basic-chaos-asg and DB_IDENTIFIER=basic-chaos-pg.
+Required Lambda env vars (pinned to the same stack):
+  EXPECTED_ACCOUNT_ID=<your-aws-account-id> (e.g. 790881789221)
+  ASG_NAME=basic-chaos-asg
+  DB_IDENTIFIER=basic-chaos-pg
 Defaults to dry_run=True; set JSON boolean "dry_run": false to execute.
 
 Example inject event:
-  {"asg_name": "basic-chaos-asg", "db_identifier": "basic-chaos-pg", "dry_run": false}
+  {"dry_run": false}
 Example status/verify event (read-only check after failover):
-  {"asg_name": "basic-chaos-asg", "db_identifier": "basic-chaos-pg", "action": "status", "duration_minutes": 30}
+  {"action": "status", "duration_minutes": 30}
 """
 
 from __future__ import annotations
@@ -117,20 +119,42 @@ def _describe_verified_rds(rds_client: Any, db_identifier: str, project: str, ow
     return db
 
 
-def _require_alb_min_healthy(elbv2_client: Any, target_group_arns: list[str], min_healthy: int = 2) -> None:
+def _require_same_vpc_and_alb_healthy(
+    elbv2_client: Any,
+    target_group_arns: list[str],
+    rds_vpc_id: str,
+    *,
+    min_healthy: int | None = None,
+) -> None:
     if not target_group_arns:
         raise RuntimeError("Safety stop: ASG has no attached ALB Target Group to verify live target health")
-    for tg_arn in target_group_arns:
-        resp = elbv2_client.describe_target_health(TargetGroupArn=tg_arn)
-        healthy = [
-            item["Target"]["Id"]
-            for item in resp.get("TargetHealthDescriptions", [])
-            if item.get("TargetHealth", {}).get("State") == "healthy"
-        ]
-        if len(healthy) < min_healthy:
-            raise RuntimeError(
-                f"Safety stop: Target Group {tg_arn} has {len(healthy)} healthy target(s), need >={min_healthy} before RDS failover"
+    if not rds_vpc_id:
+        raise RuntimeError("Safety stop: RDS DBSubnetGroup.VpcId is missing; cannot verify stack VPC binding")
+
+    tg_resp = elbv2_client.describe_target_groups(TargetGroupArns=target_group_arns)
+    tgs = tg_resp.get("TargetGroups", [])
+    if len(tgs) != len(target_group_arns):
+        raise RuntimeError("Safety stop: could not resolve all attached ALB Target Groups for VPC verification")
+    for tg in tgs:
+        tg_vpc = str(tg.get("VpcId") or "")
+        if tg_vpc != rds_vpc_id:
+            raise ValueError(
+                f"Stack VPC guardrail failed: Target Group {tg.get('TargetGroupArn')} is in VPC {tg_vpc}, "
+                f"but RDS is in VPC {rds_vpc_id}"
             )
+
+    if min_healthy is not None:
+        for tg_arn in target_group_arns:
+            resp = elbv2_client.describe_target_health(TargetGroupArn=tg_arn)
+            healthy = [
+                item["Target"]["Id"]
+                for item in resp.get("TargetHealthDescriptions", [])
+                if item.get("TargetHealth", {}).get("State") == "healthy"
+            ]
+            if len(healthy) < min_healthy:
+                raise RuntimeError(
+                    f"Safety stop: Target Group {tg_arn} has {len(healthy)} healthy target(s), need >={min_healthy} before RDS failover"
+                )
 
 
 def _format_event_time(val: Any) -> str:
@@ -157,6 +181,8 @@ def run_scenario_04(
     ssm_client: Any,
     region: str = DEFAULT_REGION,
     expected_account_id: str | None = None,
+    expected_asg_name: str | None = None,
+    expected_db_identifier: str | None = None,
     project: str | None = None,
     owner: str | None = None,
 ) -> dict[str, Any]:
@@ -168,17 +194,29 @@ def run_scenario_04(
     pinned_project = project or os.environ.get("PROJECT") or DEFAULT_PROJECT
     pinned_owner = owner or os.environ.get("OWNER") or DEFAULT_OWNER
     pinned_account = expected_account_id if expected_account_id is not None else os.environ.get("EXPECTED_ACCOUNT_ID", "")
-    asg_name = str(os.environ.get("ASG_NAME") or payload.get("asg_name") or "")
-    db_identifier = str(os.environ.get("DB_IDENTIFIER") or payload.get("db_identifier") or "")
+    pinned_asg = expected_asg_name if expected_asg_name is not None else os.environ.get("ASG_NAME", "")
+    pinned_db = expected_db_identifier if expected_db_identifier is not None else os.environ.get("DB_IDENTIFIER", "")
 
     if region != DEFAULT_REGION:
         raise ValueError(f"Region guardrail failed: expected {DEFAULT_REGION}, got {region}")
     if not pinned_account:
         raise ValueError("Account guardrail failed: EXPECTED_ACCOUNT_ID must be configured")
-    if not asg_name:
-        raise ValueError("asg_name is required")
-    if not db_identifier:
-        raise ValueError("db_identifier is required")
+    if not pinned_asg:
+        raise ValueError("ASG guardrail failed: ASG_NAME environment variable must be configured")
+    if not pinned_db:
+        raise ValueError("RDS guardrail failed: DB_IDENTIFIER environment variable must be configured")
+
+    payload_asg = str(payload.get("asg_name") or "")
+    if payload_asg and payload_asg != pinned_asg:
+        raise ValueError(f"ASG guardrail failed: payload asg_name '{payload_asg}' does not match pinned '{pinned_asg}'")
+    payload_db = str(payload.get("db_identifier") or "")
+    if payload_db and payload_db != pinned_db:
+        raise ValueError(
+            f"RDS guardrail failed: payload db_identifier '{payload_db}' does not match pinned '{pinned_db}'"
+        )
+
+    asg_name = pinned_asg
+    db_identifier = pinned_db
 
     account_id = sts_client.get_caller_identity()["Account"]
     if account_id != pinned_account:
@@ -186,6 +224,8 @@ def run_scenario_04(
 
     group = _describe_verified_asg(asg_client, asg_name, pinned_project, pinned_owner)
     db = _describe_verified_rds(rds_client, db_identifier, pinned_project, pinned_owner)
+    rds_vpc_id = str((db.get("DBSubnetGroup") or {}).get("VpcId") or "")
+    tg_arns = list(group.get("TargetGroupARNs") or [])
 
     base_result: dict[str, Any] = {
         "run_id": run_id,
@@ -197,9 +237,11 @@ def run_scenario_04(
         "region": region,
         "asg_name": asg_name,
         "db_identifier": db_identifier,
+        "vpc_id": rds_vpc_id,
     }
 
     if action in {"status", "verify"}:
+        _require_same_vpc_and_alb_healthy(elbv2_client, tg_arns, rds_vpc_id, min_healthy=None)
         raw_duration = payload.get("duration_minutes", DEFAULT_EVENTS_DURATION_MINUTES)
         if isinstance(raw_duration, bool) or not isinstance(raw_duration, int) or raw_duration < 1 or raw_duration > 1440:
             raise ValueError("duration_minutes must be an integer between 1 and 1440")
@@ -242,7 +284,7 @@ def run_scenario_04(
         raise RuntimeError(
             f"Safety stop: need >=2 healthy InService instances across >=2 AZs, found {len(healthy)}"
         )
-    _require_alb_min_healthy(elbv2_client, list(group.get("TargetGroupARNs") or []), min_healthy=2)
+    _require_same_vpc_and_alb_healthy(elbv2_client, tg_arns, rds_vpc_id, min_healthy=2)
 
     db_status = str(db.get("DBInstanceStatus") or "")
     if db_status != "available":
