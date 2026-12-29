@@ -16,7 +16,9 @@
 
 ## 2. Kiến trúc hệ thống & Ràng buộc AWS Learner Lab
 
-*(Chèn ảnh sơ đồ kiến trúc cập nhật Tuần 4 tại đây — dựa trên [../../tuan-01/kien-truc/KIEN-TRUC.png](../../tuan-01/kien-truc/KIEN-TRUC.png))*
+![Kiến trúc hệ thống Basic Chaos Engineering trên AWS Learner Lab](../../tuan-01/kien-truc/KIEN-TRUC.png)
+
+*(Bản nguồn cập nhật thông số Tuần 4 — ALB health check `5s/4s/2`, Végo `v1.1.1`, 5 kịch bản `01–05` + khóa SSM & SHA-256 S3 — lưu tại [KIEN-TRUC-TUAN-4.drawio](KIEN-TRUC-TUAN-4.drawio).)*
 
 ### 2.1 Thành phần chính (IaC 1-click [../ha-tang/full-stack.yaml](../ha-tang/full-stack.yaml))
 - **Mạng (`VPC 10.42.0.0/16`, 2 AZ `us-east-1a`/`us-east-1b`):** 2 Public Subnet cho ALB & EC2 (đóng hoàn toàn SSH cổng `22`, quản trị qua SSM Agent để không phát sinh chi phí NAT Gateway) và 2 Private Subnet cách ly cho RDS Multi-AZ.
