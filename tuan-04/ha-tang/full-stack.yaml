@@ -33,6 +33,12 @@ Parameters:
     Description: S3 URI of the packaged Végo v1.1.1 tarball uploaded before stack creation.
     AllowedPattern: '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9._/-]+\.tar\.gz$'
     ConstraintDescription: Must be a safe s3://<bucket>/<key>.tar.gz URI using only alphanumeric, dot, underscore, hyphen, and slash characters.
+  AppArtifactSha256:
+    Type: String
+    Default: e1869c14ccd9dd06c4fb4b9182264c970a3dd90847a84e6b62fd40f489c381a7
+    Description: Expected lowercase SHA-256 checksum of the packaged Végo v1.1.1 tarball (tuan-02/web-week3.tar.gz).
+    AllowedPattern: '^[0-9a-f]{64}$'
+    ConstraintDescription: Must be a 64-character lowercase hexadecimal SHA-256 digest.
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -414,6 +420,12 @@ Resources:
     DependsOn: AppDatabase
     Properties:
       LaunchTemplateName: !Sub '${AWS::StackName}-lt'
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags:
+            - {Key: Name, Value: !Sub '${AWS::StackName}-lt'}
+            - {Key: Project, Value: !Ref Project}
+            - {Key: Owner, Value: !Ref Owner}
       LaunchTemplateData:
         ImageId: !Ref AmiId
         InstanceType: !Ref InstanceType
@@ -448,6 +460,7 @@ Resources:
 
             AWS_REGION='${AWS::Region}'
             APP_ARTIFACT='${AppArtifactS3Uri}'
+            APP_ARTIFACT_SHA256='${AppArtifactSha256}'
             DB_HOST='${AppDatabase.Endpoint.Address}'
             DB_NAME='${DbName}'
             DB_USER='${DbUsername}'
@@ -471,6 +484,7 @@ Resources:
             install -d -m 0750 -o root -g eventtickets "$config_dir"
 
             aws s3 cp "$APP_ARTIFACT" "$work_dir/web.tar.gz" --only-show-errors
+            printf '%s  %s\n' "$APP_ARTIFACT_SHA256" "$work_dir/web.tar.gz" | sha256sum -c -
             tar -xzf "$work_dir/web.tar.gz" --no-same-owner -C "$app_dir"
             python3.12 -m venv "$app_dir/.venv"
             "$app_dir/.venv/bin/pip" install --disable-pip-version-check -r "$app_dir/requirements.txt"
