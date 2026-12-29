@@ -21,8 +21,8 @@ tuan-04/
 ├── ha-tang/                   # CloudFormation 1-click Tuần 4 (tinh chỉnh ALB health check 5s/4s/2)
 ├── ket-qua/                   # CSV baseline, CSV chạy chính thức 01–05 và log Lambda/SSM/RDS
 ├── minh-chung/                # Ảnh CloudWatch Dashboard, ASG/RDS/SSM, chi phí và kiểm kê sau dọn
-├── bao-cao/                   # Báo cáo cuối đợt, sơ đồ kiến trúc hoàn thiện và phụ lục AI
-└── demo/                      # Kịch bản chi tiết / ghi chú quay video demo (<= 10 phút)
+├── bao-cao/                   # Báo cáo tổng kết cuối đợt (BAO-CAO-TONG-KET.md) & sơ đồ cập nhật
+└── demo/                      # Kịch bản quay video demo ~9 phút (KICH-BAN-VIDEO.md)
 ```
 
 ## Danh mục tài liệu & hiện vật
@@ -35,5 +35,5 @@ tuan-04/
 | Mẫu kết quả & chi phí | [MAU-KET-QUA.md](MAU-KET-QUA.md) | Bảng tổng hợp 5 kịch bản, mẫu ghi chi tiết từng phiên chạy và bảng kiểm kê chi phí cuối đợt. |
 | Kết quả đo chính thức | [ket-qua/](ket-qua/) | Dữ liệu CSV baseline và dữ liệu đo chính thức 5 kịch bản `01–05` kèm log quản trị. |
 | Minh chứng Console | [minh-chung/](minh-chung/) | Ảnh AWS Console/CloudWatch (có Account ID, Region, thời gian), ảnh ngân sách và kiểm kê sau dọn. |
-| Báo cáo & Sơ đồ | [bao-cao/](bao-cao/) | Báo cáo tổng kết cuối đợt, sơ đồ kiến trúc cập nhật và phụ lục công khai AI hỗ trợ. |
-| Video Demo | [demo/](demo/) | Kịch bản trình bày và liên kết/ghi chú video demo tối đa 10 phút. |
+| Báo cáo & Sơ đồ | [bao-cao/BAO-CAO-TONG-KET.md](bao-cao/BAO-CAO-TONG-KET.md) | Khung báo cáo tổng kết cuối đợt, so sánh Tuần 3 vs Tuần 4, giới hạn thí nghiệm và phụ lục công khai AI. |
+| Video Demo | [demo/KICH-BAN-VIDEO.md](demo/KICH-BAN-VIDEO.md) | Kịch bản trình bày ~9 phút (5 phân đoạn), checklist bảo mật trước khi quay và chỗ lưu link video. |
