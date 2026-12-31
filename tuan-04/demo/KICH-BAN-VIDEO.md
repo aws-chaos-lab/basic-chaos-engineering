@@ -8,7 +8,7 @@
 
 - [ ] **Không để lộ** AWS Access Key, Secret Key, Session Token, mật khẩu DB, `secret-key` SSM hoặc nội dung terminal `aws configure`.
 - [ ] Phóng to chữ trình duyệt/terminal (`110%–125%`) để người xem đọc được Account ID, Region (`us-east-1`), biểu đồ CloudWatch và dòng log CSV.
-- [ ] Mở sẵn các tab theo đúng thứ tự trình bày: Sơ đồ kiến trúc → AWS Console (`us-east-1`: CloudFormation Outputs, ALB/Target Group, ASG, RDS Multi-AZ, CloudWatch Dashboard, Lambda) → Web Végo → Terminal chạy `probe_http.py` → Bảng tổng hợp `MAU-KET-QUA.md` → Ngân sách Learner Lab.
+- [ ] Mở sẵn các tab theo đúng thứ tự trình bày: Sơ đồ kiến trúc → AWS Console (`us-east-1`: CloudFormation Outputs, ALB/Target Group, ASG, RDS Multi-AZ, CloudWatch Dashboard, Lambda) → Web Végo → **Live Probe Monitor** (`http://127.0.0.1:8765`, chạy `python tuan-04/demo/live_probe_ui.py --csv tuan-04/ket-qua/exp01-stop-ec2.csv` song song với `probe_http.py`) → Bảng tổng hợp `MAU-KET-QUA.md` → Ngân sách Learner Lab.
 - [ ] Dùng **tài khoản & dữ liệu giả lập** khi thao tác trên web Végo (HTTP demo giới hạn `/32`).
 
 ## Phân bổ 5 phân đoạn (~9 phút)
