@@ -1,0 +1,24 @@
+{
+  "run_id": "sc04-d06656d2",
+  "timestamp_utc": "2026-12-31T15:19:00Z",
+  "scenario": "04-rds-force-failover",
+  "action": "inject",
+  "dry_run": false,
+  "account_id": "431074622277",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "db_identifier": "basic-chaos-pg",
+  "vpc_id": "vpc-01acbcde7c8f166b1",
+  "force_failover": true,
+  "db_status_before": "available",
+  "primary_az_before": "us-east-1a",
+  "secondary_az_before": "us-east-1b",
+  "status": "rebooting_failover",
+  "verify_payload": {
+    "asg_name": "basic-chaos-asg",
+    "db_identifier": "basic-chaos-pg",
+    "action": "status",
+    "duration_minutes": 30
+  },
+  "lock_cleanup_hint": "Confirm RDS basic-chaos-pg is 'available' with primary AZ switched, verify old ticket lookup & new booking idempotency, and confirm 2 ALB/ASG targets are healthy across 2 AZs before manually deleting /basic-chaos/locks/basic-chaos-asg (keep lock if uncertain; wait >=30s after deleting)"
+}

@@ -1,0 +1,40 @@
+{
+  "run_id": "sc05-cb5e378f",
+  "timestamp_utc": "2026-12-31T16:37:12Z",
+  "scenario": "05-ssm-slow-db",
+  "action": "inject",
+  "dry_run": false,
+  "account_id": "431074622277",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "control_file": "/etc/event-tickets/slow-db.json",
+  "target_instance_id": "i-025704368866d7d30",
+  "target_az": "us-east-1b",
+  "sleep_seconds": 2,
+  "ttl_seconds": 120,
+  "expires_at": 1798735153,
+  "expires_utc": "2026-12-31T16:39:13Z",
+  "ssm_command_id": "a642305e-4494-42a2-b123-afe1e4bb0e7e",
+  "commands": [
+    "set -e",
+    "test -d /etc/event-tickets",
+    "control=$(mktemp /etc/event-tickets/.slow-db.XXXXXX)",
+    "trap 'rm -f -- \"$control\"' EXIT",
+    "printf '%s\\n' '{\"sleep_seconds\": 2.0, \"expires_at\": 1798735153}' > \"$control\"",
+    "chown root:eventtickets \"$control\"",
+    "chmod 0640 \"$control\"",
+    "mv -f -- \"$control\" /etc/event-tickets/slow-db.json",
+    "trap - EXIT",
+    "cat -- /etc/event-tickets/slow-db.json"
+  ],
+  "status": "sent",
+  "rollback_payload": {
+    "asg_name": "basic-chaos-asg",
+    "action": "rollback",
+    "target_instance_id": "i-025704368866d7d30",
+    "inject_run_id": "sc05-cb5e378f",
+    "inject_command_id": "a642305e-4494-42a2-b123-afe1e4bb0e7e",
+    "dry_run": false
+  },
+  "lock_cleanup_hint": "Check SSM Run Command history (`aws ssm list-commands --region us-east-1 --instance-id i-025704368866d7d30`) by timestamp, Comment, and InstanceIds (re-check if results are not yet visible due to eventual consistency) to confirm ALL related commands are in a terminal state (Success/Failed/TimedOut/Cancelled) AND /db p95 latency + 2 ALB/ASG targets are healthy across 2 AZs before manually deleting /basic-chaos/locks/basic-chaos-asg (keep lock if uncertain; wait >=30s after deleting)"
+}

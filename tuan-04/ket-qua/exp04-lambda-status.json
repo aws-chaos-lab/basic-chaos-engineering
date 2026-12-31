@@ -1,0 +1,46 @@
+{
+  "run_id": "sc04-24854162",
+  "timestamp_utc": "2026-12-31T15:24:29Z",
+  "scenario": "04-rds-force-failover",
+  "action": "status",
+  "dry_run": true,
+  "account_id": "431074622277",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "db_identifier": "basic-chaos-pg",
+  "vpc_id": "vpc-01acbcde7c8f166b1",
+  "db_status": "available",
+  "primary_az": "us-east-1b",
+  "secondary_az": "us-east-1a",
+  "multi_az": true,
+  "recent_events": [
+    {
+      "date_utc": "2026-12-31T15:19:13Z",
+      "message": "Multi-AZ instance failover started. ",
+      "categories": [
+        "failover"
+      ]
+    },
+    {
+      "date_utc": "2026-12-31T15:19:37Z",
+      "message": "DB instance restarted",
+      "categories": [
+        "availability"
+      ]
+    },
+    {
+      "date_utc": "2026-12-31T15:19:47Z",
+      "message": "Multi-AZ instance failover completed",
+      "categories": [
+        "failover"
+      ]
+    },
+    {
+      "date_utc": "2026-12-31T15:19:47Z",
+      "message": "The user requested a failover of the DB instance.",
+      "categories": []
+    }
+  ],
+  "status": "available",
+  "lock_cleanup_hint": "Confirm RDS basic-chaos-pg is 'available' with primary AZ switched, verify old ticket lookup & new booking idempotency, and confirm 2 ALB/ASG targets are healthy across 2 AZs before manually deleting /basic-chaos/locks/basic-chaos-asg (keep lock if uncertain; wait >=30s after deleting)"
+}

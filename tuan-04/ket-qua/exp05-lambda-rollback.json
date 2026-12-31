@@ -1,0 +1,23 @@
+{
+  "run_id": "sc05-bf9aa30f",
+  "timestamp_utc": "2026-12-31T16:43:39Z",
+  "scenario": "05-ssm-slow-db",
+  "action": "rollback",
+  "dry_run": false,
+  "account_id": "431074622277",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "control_file": "/etc/event-tickets/slow-db.json",
+  "target_instance_id": "i-025704368866d7d30",
+  "inject_run_id": "sc05-cb5e378f",
+  "inject_command_id": "a642305e-4494-42a2-b123-afe1e4bb0e7e",
+  "inject_command_status": "Success",
+  "ssm_command_id": "86ecc7d7-8013-4f40-a009-fc2fc63f0a2c",
+  "commands": [
+    "set -e",
+    "rm -f -- /etc/event-tickets/slow-db.json",
+    "test ! -e /etc/event-tickets/slow-db.json"
+  ],
+  "status": "sent",
+  "lock_cleanup_hint": "Check SSM Run Command history (`aws ssm list-commands --region us-east-1 --instance-id i-025704368866d7d30`) by timestamp, Comment, and InstanceIds (re-check if results are not yet visible due to eventual consistency) to confirm ALL related commands are in a terminal state (Success/Failed/TimedOut/Cancelled) AND /db p95 latency + 2 ALB/ASG targets are healthy across 2 AZs before manually deleting /basic-chaos/locks/basic-chaos-asg (keep lock if uncertain; wait >=30s after deleting)"
+}

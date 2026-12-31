@@ -1,0 +1,260 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ALB \u2014 RequestCount & 5XX Errors",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "RequestCount",
+            "LoadBalancer",
+            "app/basic-chaos-alb/c65a1fdb51c39ba3",
+            {
+              "stat": "Sum"
+            }
+          ],
+          [
+            ".",
+            "HTTPCode_ELB_5XX_Count",
+            ".",
+            ".",
+            {
+              "stat": "Sum",
+              "yAxis": "right"
+            }
+          ],
+          [
+            ".",
+            "HTTPCode_Target_5XX_Count",
+            ".",
+            ".",
+            {
+              "stat": "Sum",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ALB \u2014 Target Health (Healthy vs UnHealthy)",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "HealthyHostCount",
+            "TargetGroup",
+            "targetgroup/basic-chaos-tg/f9257c204f113245",
+            "LoadBalancer",
+            "app/basic-chaos-alb/c65a1fdb51c39ba3",
+            {
+              "stat": "Minimum"
+            }
+          ],
+          [
+            ".",
+            "UnHealthyHostCount",
+            ".",
+            ".",
+            ".",
+            ".",
+            {
+              "stat": "Maximum"
+            }
+          ],
+          [
+            ".",
+            "HealthyHostCount",
+            "TargetGroup",
+            "targetgroup/basic-chaos-tg/f9257c204f113245",
+            "LoadBalancer",
+            "app/basic-chaos-alb/c65a1fdb51c39ba3",
+            "AvailabilityZone",
+            "us-east-1a",
+            {
+              "stat": "Minimum"
+            }
+          ],
+          [
+            ".",
+            "HealthyHostCount",
+            "TargetGroup",
+            "targetgroup/basic-chaos-tg/f9257c204f113245",
+            "LoadBalancer",
+            "app/basic-chaos-alb/c65a1fdb51c39ba3",
+            "AvailabilityZone",
+            "us-east-1b",
+            {
+              "stat": "Minimum"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ALB \u2014 TargetResponseTime (p95 & Average)",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/ApplicationELB",
+            "TargetResponseTime",
+            "LoadBalancer",
+            "app/basic-chaos-alb/c65a1fdb51c39ba3",
+            {
+              "stat": "p95"
+            }
+          ],
+          [
+            ".",
+            "TargetResponseTime",
+            ".",
+            ".",
+            {
+              "stat": "Average"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ASG \u2014 GroupInServiceInstances vs DesiredCapacity & EC2 CPU",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/AutoScaling",
+            "GroupInServiceInstances",
+            "AutoScalingGroupName",
+            "basic-chaos-asg",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            ".",
+            "GroupDesiredCapacity",
+            ".",
+            ".",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            "AWS/EC2",
+            "CPUUtilization",
+            "AutoScalingGroupName",
+            "basic-chaos-asg",
+            {
+              "stat": "Average",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 12,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "RDS Multi-AZ \u2014 Connections & CPUUtilization",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/RDS",
+            "DatabaseConnections",
+            "DBInstanceIdentifier",
+            "basic-chaos-pg",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            ".",
+            "CPUUtilization",
+            ".",
+            ".",
+            {
+              "stat": "Average",
+              "yAxis": "right"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 12,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "RDS Multi-AZ \u2014 ReadLatency & WriteLatency",
+        "region": "us-east-1",
+        "period": 60,
+        "view": "timeSeries",
+        "stacked": false,
+        "metrics": [
+          [
+            "AWS/RDS",
+            "ReadLatency",
+            "DBInstanceIdentifier",
+            "basic-chaos-pg",
+            {
+              "stat": "Average"
+            }
+          ],
+          [
+            ".",
+            "WriteLatency",
+            ".",
+            ".",
+            {
+              "stat": "Average"
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

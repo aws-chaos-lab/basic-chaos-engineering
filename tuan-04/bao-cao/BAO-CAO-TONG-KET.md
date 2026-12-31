@@ -40,8 +40,8 @@
 | 01 | Stop EC2 (`StopInstances`) | `/db ≥ 99%` (5p), ASG `2/2 < 5p` | `/db` `96,39%`, HTTP `39,8s`, ASG `166,8s` | `…` | `…` |
 | 02 | SSM Stop App (`event-tickets.service`) | `/db ≥ 99%` (5p), ASG `2/2 < 5p` | `/db` `96,50%`, HTTP `23,3s`, ASG `192,3s` | `…` | `…` |
 | 03 | Mất tầng ứng dụng 1 AZ (`EnterStandby` 2p) | `/db ≥ 99%` (2p), rollback về 2 AZ | `/db` `100,00%` (`0` lỗi), rollback OK | `…` | `…` |
-| 04 | RDS Multi-AZ `ForceFailover` | `/db` phục hồi `≤ 180s`, giữ vé cũ + idempotency | `/db` `98,00%`, phục hồi `22,2s`, dữ liệu OK | `…` | `…` |
-| 05 | SSM `slow-db.json` (TTL `120s`) | `/db` lỗi kiểm soát, `/health` khỏe, p95 phục hồi | `/db` `27` lỗi `503` (p95 `2.067ms`), hồi phục `116,87s`, `/health` `0` 5xx | `…` | `…` |
+| 04 | RDS Multi-AZ `ForceFailover` | `/db` phục hồi `≤ 180s`, giữ vé cũ + idempotency | `/db` `98,00%`, phục hồi `22,2s`, dữ liệu OK | `/db` **`98,94%`**, phục hồi **`30,42s`** (RDS Event `34s`), `/health` `99,90%`, dữ liệu & idempotency OK | **ĐẠT:** Sau failover đạt `958/958` (`100%`), tách biệt `/health` giúp ALB giữ đủ 2 target khỏe. |
+| 05 | SSM `slow-db.json` (TTL `120s`) | `/db` lỗi kiểm soát, `/health` khỏe, p95 phục hồi | `/db` `27` lỗi `503` (p95 `2.067ms`), hồi phục `116,87s`, `/health` `0` 5xx | Trong lỗi: `31` lỗi `503` trên 1 EC2 (p95 `2.102ms`), hồi phục **`121,58s`**, rollback SSM OK, `/health` **`100%` (`0` 5xx)** | **ĐẠT:** Cô lập lỗi `sqlstate=57014` trên 1 EC2, tự hồi phục sát TTL `120s` và xóa sạch bằng rollback chủ động. |
 
 ### 3.1 Phân tích & Giới hạn thí nghiệm
 - **Hiệu quả tối ưu ALB Health Check (`15s → 5s`):** *(điền số liệu đối chiếu thực tế sau phiên lab Tuần 4 ở Kịch bản 01–02)*.
@@ -54,13 +54,13 @@
 
 *(Điền bảng tổng hợp từ [../MAU-KET-QUA.md](../MAU-KET-QUA.md) sau khi hoàn tất dọn sạch stack `basic-chaos-week4` và chụp ảnh ngân sách Learner Lab)*
 
-- **Tổng chi phí thực tế:** `Used $… of $50` (Huy `7908-8178-9221`) · `Used $… of $50` (Đạt `4310-7462-2277`).
+- **Tổng chi phí thực tế:** `Used $… of $50` (Huy `7908-8178-9221`) · `Used $0.3 of $50` (Đạt `4310-7462-2277`, ghi nhận lúc `01/01/2027 00:20 UTC+7` sau khi dọn sạch `DELETE_COMPLETE`).
 - **Tối ưu chi phí đã áp dụng:** Không dùng NAT Gateway (`$0.045/giờ`), tắt RDS Enhanced Monitoring (`MonitoringInterval: 0`), dùng `Database Insights Standard`, `DeletionPolicy: Delete` tránh lưu snapshot tồn đọng, và xóa toàn bộ stack cuối mỗi phiên.
 - **Minh chứng dọn lab:** `tuan-04/minh-chung/` (CloudFormation `DELETE_COMPLETE`, EC2/EBS/EIP/RDS/ALB trống hoàn toàn).
 
 ## 5. Phụ lục: Công khai phần có AI hỗ trợ
 
-Công cụ AI sử dụng xuyên suốt 4 tuần: **Antigravity** (kèm vòng kiểm duyệt chỉ đọc độc lập `qa-pentest-gate` bằng Codex). Mọi tài nguyên đều được nhóm tự triển khai, chạy thật và kiểm chứng trên AWS Learner Lab; nhóm hiểu và giải thích được toàn bộ cấu hình và mã nguồn.
+Công cụ AI sử dụng xuyên suốt 4 tuần: **Antigravity (model `Neon`)** (kèm vòng kiểm duyệt chỉ đọc độc lập `qa-pentest-gate` bằng Codex). Mọi tài nguyên đều được nhóm tự triển khai, chạy thật và kiểm chứng trên AWS Learner Lab; nhóm hiểu và giải thích được toàn bộ cấu hình và mã nguồn.
 
 | Tuần | Phần AI hỗ trợ | Phần nhóm tự thực hiện, chỉnh sửa và kiểm chứng |
 | --- | --- | --- |
