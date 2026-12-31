@@ -175,6 +175,7 @@ def load_probe_snapshot(csv_path: Path, window: int = 120) -> dict[str, Any]:
             "instances_all": dict(inst_all),
             "series": [
                 {
+                    "ts": r["timestamp_utc"],
                     "t": r["timestamp_utc"][11:19] if len(r["timestamp_utc"]) >= 19 else r["timestamp_utc"],
                     "ok": r["ok"],
                     "status": r["http_status"],
@@ -205,79 +206,81 @@ HTML_PAGE = """<!doctype html>
 <title>Live Chaos Probe Monitor</title>
 <style>
   :root {
-    --bg: #0b1120; --card: #111827; --border: #1f2937;
-    --text: #f3f4f6; --muted: #9ca3af;
+    --bg: #090e1a; --card: #111827; --panel: #0d1424; --border: #1e293b;
+    --text: #f8fafc; --muted: #94a3b8;
     --ok: #10b981; --err: #ef4444; --warn: #f59e0b; --accent: #38bdf8;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, sans-serif; padding: 14px; }
-  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-            background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
-  .title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); }
-  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  .state-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 700;
-               background: rgba(245,158,11,.18); color: #fbbf24; border: 1px solid rgba(245,158,11,.4); }
-  .state-tag.live { background: rgba(16,185,129,.18); color: #34d399; border-color: rgba(16,185,129,.4); }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, sans-serif; padding: 12px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+            background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+  .left { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .right { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+  @keyframes flash { 0% { background: rgba(56,189,248,.22); } 100% { background: transparent; } }
+  .flash { animation: flash .45s ease-out; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700;
+         background: rgba(245,158,11,.15); color: #fbbf24; border: 1px solid rgba(245,158,11,.35); }
+  .tag.live { background: rgba(16,185,129,.15); color: #34d399; border-color: rgba(16,185,129,.4); }
   .meta { color: var(--muted); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-bottom: 12px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-  .ep-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .ep-name { font-size: 18px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
-  .badge { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
-  .badge.ok { background: rgba(16,185,129,.18); color: #34d399; border: 1px solid rgba(16,185,129,.4); }
-  .badge.err { background: rgba(239,68,68,.2); color: #f87171; border: 1px solid rgba(239,68,68,.45); }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
-  .kpi { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
-  .kpi .lbl { color: var(--muted); font-size: 11px; }
-  .kpi .val { font-size: 15px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
+  .btn { background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 6px;
+         padding: 3px 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #334155; }
+  .btn.active { background: rgba(56,189,248,.2); border-color: var(--accent); color: #7dd3fc; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .ep-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; gap: 8px; }
+  .ep-name { font-size: 18px; font-weight: 800; font-family: ui-monospace, Consolas, monospace; }
+  .live-num { font-size: 22px; font-weight: 800; font-family: ui-monospace, Consolas, monospace;
+              font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .live-num.ok { color: #34d399; } .live-num.err { color: #f87171; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+  .kpi .lbl { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .kpi .val { font-size: 16px; font-weight: 700; font-family: ui-monospace, Consolas, monospace;
+              font-variant-numeric: tabular-nums; }
   .kpi .val.ok { color: #34d399; } .kpi .val.err { color: #f87171; } .kpi .val.warn { color: #fbbf24; }
-  .subrow { color: var(--muted); font-size: 12px; font-family: ui-monospace, Consolas, monospace; margin-bottom: 8px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 22px; }
-  .pill { background: rgba(56,189,248,.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35);
+  .pill { background: rgba(56,189,248,.12); color: #7dd3fc; border: 1px solid rgba(56,189,248,.3);
           border-radius: 6px; padding: 2px 7px; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
-  .strip-lbl { color: var(--muted); font-size: 11px; margin-bottom: 4px; display: flex; justify-content: space-between; }
-  .strip { display: flex; gap: 2px; height: 22px; align-items: stretch; background: #0f172a; padding: 3px; border-radius: 6px; }
-  .bar { flex: 1; min-width: 2px; border-radius: 2px; }
+  .strip { display: flex; gap: 2px; height: 26px; align-items: stretch; background: var(--panel);
+           padding: 3px; border-radius: 6px; border: 1px solid var(--border); }
+  .bar { flex: 1; min-width: 2px; border-radius: 2px; transition: opacity .15s; }
   .bar.ok { background: var(--ok); } .bar.err { background: var(--err); }
-  .chart-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
-  .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
-  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
-  svg { width: 100%; height: 150px; display: block; background: #0f172a; border-radius: 6px; }
-  table { width: 100%; border-collapse: collapse; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 600; }
-  tr.fail td { background: rgba(239,68,68,.12); color: #fca5a5; }
-  .empty { color: var(--muted); text-align: center; padding: 24px; }
+  .bar.latest { box-shadow: 0 0 6px #fff; }
+  .feed-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px;
+               text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+  .feed { font-family: ui-monospace, Consolas, monospace; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+  .row { display: grid; grid-template-columns: 74px 66px 52px 72px 1fr; gap: 8px; padding: 4px 8px;
+         border-radius: 6px; background: var(--panel); font-variant-numeric: tabular-nums; }
+  .row.fail { background: rgba(239,68,68,.16); color: #fca5a5; }
+  .row .st-ok { color: #34d399; font-weight: 700; }
+  .row .st-err { color: #f87171; font-weight: 700; }
+  .row .inst { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { color: var(--muted); text-align: center; padding: 20px; }
 </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="title">
+    <div class="left">
       <span id="dot" class="dot"></span>
-      <span>Live Chaos Probe Monitor</span>
-      <span id="stateTag" class="state-tag">ĐANG CHỜ</span>
+      <span>Chaos Probe</span>
+      <span id="stateTag" class="tag">ĐANG CHỜ</span>
     </div>
-    <div id="meta" class="meta">Đang chờ dữ liệu CSV...</div>
+    <div class="right">
+      <span id="meta" class="meta">Đang chờ CSV...</span>
+      <button id="replayBtn" class="btn" type="button" title="Chạy thử hiệu ứng streaming trên dữ liệu hiện có">▶ Replay</button>
+    </div>
   </div>
   <div id="cards" class="grid"></div>
-  <div class="chart-wrap">
-    <div class="chart-head">
-      <span>Latency (ms) — nhịp gần nhất</span>
-      <div class="legend">
-        <span style="color:#38bdf8">&#9632; /db</span>
-        <span style="color:#10b981">&#9632; /health</span>
-        <span style="color:#ef4444">&#9679; Lỗi 5xx / Timeout</span>
-      </div>
-    </div>
-    <svg id="chart" viewBox="0 0 800 150" preserveAspectRatio="none"></svg>
-  </div>
   <div class="card">
-    <div class="chart-head"><span>10 request gần nhất</span></div>
-    <table>
-      <thead><tr><th>UTC</th><th>Endpoint</th><th>Status</th><th>Latency</th><th>Instance</th><th>Error</th></tr></thead>
-      <tbody id="recent"></tbody>
-    </table>
+    <div class="feed-head">
+      <span>Live Stream (5 nhịp gần nhất)</span>
+      <span id="clock" class="meta"></span>
+    </div>
+    <div id="feed" class="feed"></div>
   </div>
 <script>
 const el = (tag, cls, txt) => {
@@ -287,28 +290,37 @@ const el = (tag, cls, txt) => {
   return n;
 };
 
-function fmtRecovery(val) {
-  if (val === 0) return { text: '0s (không lỗi)', cls: 'ok' };
-  if (val === null || val === undefined) return { text: 'Đang hồi phục...', cls: 'warn' };
-  return { text: `${val}s`, cls: val <= 30 ? 'ok' : 'warn' };
+let lastTotal = -1;
+let lastData = null;
+let replayTimer = null;
+let replayIdx = 0;
+
+function shortInst(s) {
+  return (s || '-').replace('.ec2.internal', '').replace(/^ip-/, '');
 }
 
-function renderCards(endpoints) {
+function renderCards(endpoints, animate) {
   const wrap = document.getElementById('cards');
   wrap.replaceChildren();
-  const names = Object.keys(endpoints);
+  const safeEps = endpoints && typeof endpoints === 'object' ? endpoints : {};
+  const names = Object.keys(safeEps);
   if (!names.length) {
-    wrap.appendChild(el('div', 'card empty', 'Chưa có dòng dữ liệu nào. Hãy chạy probe_http.py ghi vào file CSV đã chọn.'));
+    wrap.appendChild(el('div', 'card empty', 'Chưa có dữ liệu. Hãy bật probe_http.py ghi vào file CSV.'));
     return;
   }
   for (const name of names) {
-    const d = endpoints[name];
+    const d = safeEps[name];
+    if (!d || typeof d !== 'object') continue;
     const card = el('div', 'card');
+    const latest = d.latest && typeof d.latest === 'object'
+      ? d.latest : { http_status: 0, ok: false, latency_ms: 0, error: 'N/A' };
     const head = el('div', 'ep-head');
     head.appendChild(el('span', 'ep-name', name));
-    const latest = d.latest;
-    const statusText = latest.http_status === 0 ? (latest.error || 'TIMEOUT') : `HTTP ${latest.http_status} · ${latest.latency_ms}ms`;
-    head.appendChild(el('span', 'badge ' + (latest.ok ? 'ok' : 'err'), statusText));
+    const numTxt = latest.http_status === 0
+      ? (latest.error || 'TIMEOUT')
+      : `${latest.http_status} · ${latest.latency_ms ?? '-'} ms`;
+    const num = el('span', 'live-num ' + (latest.ok ? 'ok' : 'err') + (animate ? ' flash' : ''), numTxt);
+    head.appendChild(num);
     card.appendChild(head);
 
     const kpis = el('div', 'kpis');
@@ -318,143 +330,172 @@ function renderCards(endpoints) {
       box.appendChild(el('div', 'val ' + cls, val));
       kpis.appendChild(box);
     };
-    addKpi('2xx Rate', `${d.success_rate_pct.toFixed(2)}%`, d.success_rate_pct >= 99 ? 'ok' : 'err');
-    addKpi('5xx / NetErr', `${d.http_5xx} / ${d.timeouts}`, (d.http_5xx + d.timeouts) > 0 ? 'err' : 'ok');
-    const rec = fmtRecovery(d.recovery_s);
-    addKpi('Phục hồi 10x2xx', rec.text, rec.cls);
-    addKpi('Total (2xx)', `${d.total} (${d.ok_2xx})`);
+    const rate = Number.isFinite(Number(d.success_rate_pct)) ? Number(d.success_rate_pct) : 0;
+    const s5xx = Number(d.http_5xx || 0);
+    const to = Number(d.timeouts || 0);
+    addKpi('2xx Rate', `${rate.toFixed(2)}%`, rate >= 99 ? 'ok' : 'err');
+    addKpi('5xx / Timeout', `${s5xx} / ${to}`, (s5xx + to) > 0 ? 'err' : 'ok');
+    const recTxt = d.recovery_s === 0 ? '0s' : (d.recovery_s === null || d.recovery_s === undefined ? '…' : `${d.recovery_s}s`);
+    addKpi('p95 · Hồi phục', `${d.p95_ms ?? '-'}ms · ${recTxt}`, d.recovery_s === null ? 'warn' : '');
     card.appendChild(kpis);
-
-    const allInstStr = Object.entries(d.instances_all || {})
-      .map(([k, v]) => `${k.replace('.ec2.internal', '')}: ${v}`).join(' · ') || 'n/a';
-    card.appendChild(el('div', 'subrow',
-      `p50=${d.p50_ms ?? '-'}ms · p95=${d.p95_ms ?? '-'}ms · max=${d.max_ms ?? '-'}ms | Toàn phiên: ${allInstStr}`));
 
     const pills = el('div', 'pills');
     const instEntries = Object.entries(d.instances_recent_15 || {});
     if (!instEntries.length) {
-      pills.appendChild(el('span', 'meta', '15 nhịp gần nhất: chưa có instance'));
+      pills.appendChild(el('span', 'meta', 'Instance (15 nhịp): n/a'));
     } else {
       for (const [inst, cnt] of instEntries) {
-        pills.appendChild(el('span', 'pill', `15 nhịp gần nhất: ${inst.replace('.ec2.internal', '')} (${cnt})`));
+        pills.appendChild(el('span', 'pill', `${shortInst(inst)} (${cnt})`));
       }
     }
     card.appendChild(pills);
 
-    const sl = el('div', 'strip-lbl');
-    sl.appendChild(el('span', '', `Timeline ${d.series.length} nhịp gần nhất (xanh = 2xx, đỏ = lỗi)`));
-    sl.appendChild(el('span', '', d.series.length ? `${d.series[0].t} → ${d.series[d.series.length-1].t}` : ''));
-    card.appendChild(sl);
-
     const strip = el('div', 'strip');
-    for (const pt of d.series) {
-      const b = el('div', 'bar ' + (pt.ok ? 'ok' : 'err'));
-      b.title = `${pt.t}Z | HTTP ${pt.status} | ${pt.ms}ms | ${pt.inst || 'n/a'}`;
+    const slice = Array.isArray(d.series) ? d.series.slice(-60) : [];
+    slice.forEach((pt, idx) => {
+      if (!pt || typeof pt !== 'object') return;
+      const cls = 'bar ' + (pt.ok ? 'ok' : 'err') + (idx === slice.length - 1 ? ' latest' : '');
+      const b = el('div', cls);
+      b.title = `${pt.t || ''}Z | HTTP ${pt.status ?? 0} | ${pt.ms ?? '-'}ms | ${shortInst(pt.inst)}`;
       strip.appendChild(b);
-    }
+    });
     card.appendChild(strip);
     wrap.appendChild(card);
   }
 }
 
-function renderChart(endpoints) {
-  const svg = document.getElementById('chart');
-  svg.replaceChildren();
-  const ns = 'http://www.w3.org/2000/svg';
-  const db = (endpoints['/db'] && endpoints['/db'].series) || [];
-  const hl = (endpoints['/health'] && endpoints['/health'].series) || [];
-  let maxVal = 200;
-  for (const p of db) if (p.ms > maxVal) maxVal = p.ms;
-  for (const p of hl) if (p.ms > maxVal) maxVal = p.ms;
-  if (!db.length && !hl.length) return;
-  const maxMs = maxVal * 1.1;
-  const W = 800, H = 150, pad = 12;
-
-  const drawLine = (series, color) => {
-    if (!series.length) return;
-    const step = series.length > 1 ? (W - pad * 2) / (series.length - 1) : 0;
-    const pts = series.map((p, i) => {
-      const x = pad + i * step;
-      const y = H - pad - (Math.min(p.ms, maxMs) / maxMs) * (H - pad * 2);
-      return [x, y, p.ok];
-    });
-    const poly = document.createElementNS(ns, 'polyline');
-    poly.setAttribute('fill', 'none');
-    poly.setAttribute('stroke', color);
-    poly.setAttribute('stroke-width', '2');
-    poly.setAttribute('points', pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '));
-    svg.appendChild(poly);
-    for (const [x, y, ok] of pts) {
-      if (!ok) {
-        const c = document.createElementNS(ns, 'circle');
-        c.setAttribute('cx', x.toFixed(1));
-        c.setAttribute('cy', y.toFixed(1));
-        c.setAttribute('r', '3.5');
-        c.setAttribute('fill', '#ef4444');
-        svg.appendChild(c);
-      }
-    }
-  };
-  drawLine(hl, '#10b981');
-  drawLine(db, '#38bdf8');
-  const lbl = document.createElementNS(ns, 'text');
-  lbl.setAttribute('x', '8'); lbl.setAttribute('y', '16');
-  lbl.setAttribute('fill', '#9ca3af'); lbl.setAttribute('font-size', '11');
-  lbl.textContent = `max ≈ ${Math.round(maxMs)} ms`;
-  svg.appendChild(lbl);
+function renderFeed(rows, animate) {
+  const feed = document.getElementById('feed');
+  feed.replaceChildren();
+  const valid = Array.isArray(rows) ? rows.filter(r => r && typeof r === 'object') : [];
+  const top = valid.slice(0, 5);
+  if (!top.length) {
+    feed.appendChild(el('div', 'empty', 'Đang chờ nhịp request đầu tiên...'));
+    return;
+  }
+  top.forEach((r, idx) => {
+    const cls = 'row' + (r.ok ? '' : ' fail') + (animate && idx === 0 ? ' flash' : '');
+    const row = el('div', cls);
+    const ts = typeof r.timestamp_utc === 'string' ? r.timestamp_utc : '';
+    const t = ts.length >= 19 ? ts.slice(11, 19) + 'Z' : (ts || '--:--:--');
+    row.appendChild(el('span', '', t));
+    row.appendChild(el('span', '', String(r.endpoint || '-')));
+    const st = Number(r.http_status || 0);
+    row.appendChild(el('span', r.ok ? 'st-ok' : 'st-err', st === 0 ? 'ERR' : String(st)));
+    row.appendChild(el('span', '', `${r.latency_ms ?? '-'} ms`));
+    row.appendChild(el('span', 'inst', r.error ? `${shortInst(r.app_instance)} · ${r.error}` : shortInst(r.app_instance)));
+    feed.appendChild(row);
+  });
 }
 
-function renderRecent(rows) {
-  const tbody = document.getElementById('recent');
-  tbody.replaceChildren();
-  for (const r of rows) {
-    const tr = el('tr', r.ok ? '' : 'fail');
-    const t = r.timestamp_utc.length >= 19 ? r.timestamp_utc.slice(11, 19) + 'Z' : r.timestamp_utc;
-    tr.appendChild(el('td', '', t));
-    tr.appendChild(el('td', '', r.endpoint));
-    tr.appendChild(el('td', '', r.http_status === 0 ? 'ERR' : String(r.http_status)));
-    tr.appendChild(el('td', '', `${r.latency_ms} ms`));
-    tr.appendChild(el('td', '', (r.app_instance || '-').replace('.ec2.internal', '')));
-    tr.appendChild(el('td', '', r.error || '-'));
-    tbody.appendChild(tr);
+function buildReplayFrame(src, step) {
+  const eps = Object.create(null);
+  const recent = [];
+  const srcEps = src && src.endpoints && typeof src.endpoints === 'object' ? src.endpoints : {};
+  const limit = Math.max(0, Number(step || 0));
+  for (const [name, d] of Object.entries(srcEps)) {
+    const s = (d && Array.isArray(d.series) ? d.series.slice(0, limit) : [])
+      .filter(p => p && typeof p === 'object');
+    if (!s.length) continue;
+    const okCount = s.filter(p => p.ok).length;
+    const s5xx = s.filter(p => p.status >= 500 && p.status < 600).length;
+    const to = s.filter(p => p.status === 0).length;
+    const lats = s.map(p => Number(p.ms || 0)).sort((a, b) => a - b);
+    const p95 = lats[Math.min(lats.length - 1, Math.max(0, Math.ceil(0.95 * lats.length) - 1))];
+    const instMap = Object.create(null);
+    for (const p of s.slice(-15)) if (p.inst) instMap[p.inst] = (instMap[p.inst] || 0) + 1;
+    const last = s[s.length - 1];
+    eps[name] = {
+      success_rate_pct: (okCount / s.length) * 100,
+      http_5xx: s5xx, timeouts: to, p95_ms: p95,
+      recovery_s: d.recovery_s,
+      latest: { http_status: last.status ?? 0, ok: Boolean(last.ok), latency_ms: last.ms ?? 0, error: (last.status ?? 0) === 0 ? 'TIMEOUT' : '' },
+      instances_recent_15: instMap,
+      series: s,
+    };
+    for (let i = Math.max(0, s.length - 5); i < s.length; i++) {
+      const pt = s[i];
+      const ts = typeof pt.ts === 'string' && pt.ts ? pt.ts : `2026-01-01T${pt.t || '00:00:00'}.000Z`;
+      recent.push({
+        _idx: i,
+        timestamp_utc: ts,
+        endpoint: name, http_status: pt.status ?? 0, ok: Boolean(pt.ok),
+        latency_ms: pt.ms ?? 0, app_instance: pt.inst || '',
+        error: pt.ok ? '' : ((pt.status ?? 0) === 0 ? 'Timeout' : `HTTP ${pt.status}`),
+      });
+    }
   }
+  recent.sort((a, b) => b.timestamp_utc.localeCompare(a.timestamp_utc) || (b._idx - a._idx));
+  return { endpoints: eps, recent: recent.slice(0, 5) };
+}
+
+function stopReplay() {
+  if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+  const btn = document.getElementById('replayBtn');
+  btn.classList.remove('active');
+  btn.textContent = '▶ Replay';
+}
+
+document.getElementById('replayBtn').addEventListener('click', () => {
+  if (replayTimer) { stopReplay(); if (lastData) renderFromSnapshot(lastData, false); return; }
+  if (!lastData || !Object.keys(lastData.endpoints || {}).length) return;
+  const replaySnapshot = JSON.parse(JSON.stringify(lastData));
+  const maxLen = Math.max(...Object.values(replaySnapshot.endpoints || {}).map(d => (d && Array.isArray(d.series) ? d.series.length : 0)), 0);
+  if (!maxLen) return;
+  replayIdx = 1;
+  const btn = document.getElementById('replayBtn');
+  btn.classList.add('active');
+  btn.textContent = '■ Stop';
+  const stepFn = () => {
+    const frame = buildReplayFrame(replaySnapshot, replayIdx);
+    document.getElementById('dot').className = 'dot live';
+    document.getElementById('stateTag').className = 'tag live';
+    document.getElementById('stateTag').textContent = `REPLAY ${replayIdx}/${maxLen}`;
+    renderCards(frame.endpoints, true);
+    renderFeed(frame.recent, true);
+    replayIdx = replayIdx >= maxLen ? 1 : replayIdx + 1;
+  };
+  stepFn();
+  replayTimer = setInterval(stepFn, 450);
+});
+
+function renderFromSnapshot(data, animate) {
+  const dot = document.getElementById('dot');
+  const tag = document.getElementById('stateTag');
+  if (data.is_live) {
+    dot.className = 'dot live'; tag.className = 'tag live'; tag.textContent = 'LIVE';
+  } else if (data.exists && data.total_rows > 0) {
+    dot.className = 'dot'; tag.className = 'tag'; tag.textContent = 'STATIC';
+  } else {
+    dot.className = 'dot'; tag.className = 'tag'; tag.textContent = 'WAITING';
+  }
+  document.getElementById('meta').textContent = `${data.csv_name} · #${data.total_rows}`;
+  document.getElementById('clock').textContent = data.last_timestamp_utc ? data.last_timestamp_utc.slice(11, 19) + 'Z' : '';
+  renderCards(data.endpoints || {}, animate);
+  renderFeed(data.recent || [], animate);
 }
 
 async function tick() {
   try {
     const res = await fetch('/api/data', { cache: 'no-store' });
     const data = await res.json();
-    const dot = document.getElementById('dot');
-    const tag = document.getElementById('stateTag');
     if (!res.ok || data.error) {
-      dot.className = 'dot';
-      tag.className = 'state-tag';
-      tag.textContent = 'LỖI ĐỌC FILE';
+      stopReplay();
+      document.getElementById('dot').className = 'dot';
+      document.getElementById('stateTag').className = 'tag';
+      document.getElementById('stateTag').textContent = 'LỖI';
       document.getElementById('meta').textContent = data.error || `HTTP ${res.status}`;
       return;
     }
-    if (data.is_live) {
-      dot.className = 'dot live';
-      tag.className = 'state-tag live';
-      tag.textContent = 'LIVE';
-    } else if (data.exists && data.total_rows > 0) {
-      dot.className = 'dot';
-      tag.className = 'state-tag';
-      tag.textContent = 'DỮ LIỆU TĨNH / ĐÃ DỪNG';
-    } else {
-      dot.className = 'dot';
-      tag.className = 'state-tag';
-      tag.textContent = 'ĐANG CHỜ CSV';
-    }
-    document.getElementById('meta').textContent =
-      `CSV: ${data.csv_name} | Rows: ${data.total_rows} | Last: ${data.last_timestamp_utc || 'waiting...'}`;
-    renderCards(data.endpoints || {});
-    renderChart(data.endpoints || {});
-    renderRecent(data.recent || []);
+    const changed = data.total_rows !== lastTotal;
+    lastTotal = data.total_rows;
+    lastData = data;
+    if (!replayTimer) renderFromSnapshot(data, changed);
   } catch (e) {
+    stopReplay();
     document.getElementById('dot').className = 'dot';
-    document.getElementById('stateTag').className = 'state-tag';
-    document.getElementById('stateTag').textContent = 'MẤT KẾT NỐI';
+    document.getElementById('stateTag').className = 'tag';
+    document.getElementById('stateTag').textContent = 'OFFLINE';
     document.getElementById('meta').textContent = 'Mất kết nối local server...';
   } finally {
     setTimeout(tick, 1000);
