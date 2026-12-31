@@ -23,6 +23,6 @@
 
 ## Liên kết video sau khi quay
 
-- **Link video (Google Drive / YouTube Unlisted):** `…`
-- **Thời lượng thực tế:** `…`
-- **Ngày quay:** `…`
+- **Link video (Google Drive / YouTube Unlisted):** https://drive.google.com/file/d/1eZzMuVLFBLFjA-NKRzRcZ0Hgq4LnOn2i/view?usp=drive_link *(file `basic-chaos-tuan-04-demo.mp4` — bản ghép thực nghiệm live AWS + Web Végo + CloudWatch Dashboard + Tiêm lỗi/Tự hồi phục/Rollback KB05)*
+- **Thời lượng thực tế:** `6 phút 20 giây` (`379.8s`, đạt giới hạn `≤ 10:00`)
+- **Ngày quay / dựng:** `31/12/2026 – 01/01/2027`

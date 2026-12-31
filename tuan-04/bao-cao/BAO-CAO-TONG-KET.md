@@ -6,7 +6,7 @@
   - **Phạm Quốc Huy** — MSSV: `24110226`
   - **Phan Tiến Đạt** — MSSV: `24110195`
 - **Kho lưu trữ Git:** https://github.com/aws-chaos-lab/basic-chaos-engineering
-- **Video demo (≤ 10 phút):** *(điền link sau khi quay — xem [../demo/KICH-BAN-VIDEO.md](../demo/KICH-BAN-VIDEO.md))*
+- **Video demo (≤ 10 phút):** https://drive.google.com/file/d/1eZzMuVLFBLFjA-NKRzRcZ0Hgq4LnOn2i/view?usp=drive_link (`6 phút 20 giây` — xem kịch bản tại [../demo/KICH-BAN-VIDEO.md](../demo/KICH-BAN-VIDEO.md))
 
 ---
 
