@@ -1,0 +1,32 @@
+{
+  "run_id": "sc03-77bb0f37",
+  "timestamp_utc": "2027-01-01T05:22:09Z",
+  "scenario": "03-az-standby",
+  "action": "inject",
+  "dry_run": false,
+  "account_id": "790881789221",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "target_az": "us-east-1b",
+  "standby_instance_ids": [
+    "i-09fb58b87f5d6517d"
+  ],
+  "surviving_instance_ids": [
+    "i-0f79e464221ef00c7"
+  ],
+  "original_min": 2,
+  "original_desired": 2,
+  "temporary_min": 1,
+  "status": "entered_standby",
+  "rollback_payload": {
+    "asg_name": "basic-chaos-asg",
+    "action": "rollback",
+    "target_az": "us-east-1b",
+    "instance_ids": [
+      "i-09fb58b87f5d6517d"
+    ],
+    "restore_min": 2,
+    "restore_desired": 2,
+    "dry_run": false
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "run_id": "sc03-3e04cf7d",
+  "timestamp_utc": "2027-01-01T05:25:27Z",
+  "scenario": "03-az-standby",
+  "action": "rollback",
+  "dry_run": false,
+  "account_id": "790881789221",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "target_az": "us-east-1b",
+  "exited_standby_ids": [
+    "i-09fb58b87f5d6517d"
+  ],
+  "restored_min": 2,
+  "restored_desired": 2,
+  "pending_in_service_ids": [
+    "i-09fb58b87f5d6517d"
+  ],
+  "status": "exiting_standby_pending",
+  "lock_cleanup_hint": "After confirming 2 healthy targets on ALB/ASG, delete /basic-chaos/locks/basic-chaos-asg"
+}

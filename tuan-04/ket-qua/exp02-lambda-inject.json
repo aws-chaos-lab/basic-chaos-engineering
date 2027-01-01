@@ -1,0 +1,21 @@
+{
+  "run_id": "sc02-345162b3",
+  "timestamp_utc": "2027-01-01T05:14:41Z",
+  "scenario": "02-ssm-stop-app",
+  "action": "inject",
+  "dry_run": false,
+  "account_id": "790881789221",
+  "region": "us-east-1",
+  "asg_name": "basic-chaos-asg",
+  "service_name": "event-tickets.service",
+  "target_instance_id": "i-02bad2e8fc2b72534",
+  "target_az": "us-east-1b",
+  "ssm_command_id": "591be5c0-8af6-487e-8c13-c8ebaeb6db34",
+  "commands": [
+    "set -e",
+    "systemctl stop -- event-tickets.service",
+    "! systemctl is-active --quiet -- event-tickets.service"
+  ],
+  "status": "sent",
+  "rollback_hint": "Invoke with action='rollback', target_instance_id='i-02bad2e8fc2b72534', dry_run=false"
+}
