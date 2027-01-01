@@ -21,4 +21,4 @@
 
 ## Chi phí & Dọn dẹp cuối phiên
 
-- **Ngân sách Learner Lab (`790881789221`):** **`Used $0.3 of $50`** (ghi nhận lúc `01/01/2027 12:37 UTC+7` sau khi xóa stack `basic-chaos-week4` bằng CloudFormation Express mode và bấm `End Lab`; ảnh [BUDGET-HUY_learner-lab-final.png](../minh-chung/BUDGET-HUY_learner-lab-final.png)).
+- **Ngân sách Learner Lab (`790881789221`):** **`Used $0.3 of $50`** (ghi nhận lúc `01/01/2027 12:37 UTC+7` sau khi xóa sạch stack `basic-chaos-week4` bằng CloudFormation Express mode và bấm `End Lab`; ảnh [BUDGET-HUY_learner-lab-final.png](../minh-chung/BUDGET-HUY_learner-lab-final.png), [CLEANUP-HUY_cfn-deleted-clean.jpg](../minh-chung/CLEANUP-HUY_cfn-deleted-clean.jpg)).
